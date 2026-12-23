@@ -3,6 +3,7 @@ name: Actualizar ejecución (Datos Abiertos MEF)
 on:
   schedule:
     - cron: '0 11 * * *'    # una vez al día, 6:00 a. m. hora de Lima (cierre del día anterior publicado por el MEF)
+    - cron: '0 13 * * *'    # segunda revisión, 8:00 a. m.: solo actúa si el MEF publicó después de las 6:00
   workflow_dispatch:         # botón "Run workflow" en la pestaña Actions
 
 permissions:
