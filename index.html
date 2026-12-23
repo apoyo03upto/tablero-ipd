@@ -385,6 +385,7 @@ document.getElementById('lgForm').addEventListener('submit',async ev=>{ev.preven
 .ipd [data-dash-source-state=refreshing]{opacity:.5;transition:opacity var(--cds-dur-slow)}
 .ipd-fail{display:flex;align-items:center;justify-content:center;gap:6px;min-height:100px;color:var(--color-fg-muted);font-size:12px}
 .ipd-fail::before{content:"";width:.375rem;height:.375rem;border-radius:50%;background:var(--color-bad)}
+.ipd-top .row{flex-wrap:wrap;row-gap:6px}
 </style>
 <div class="ipd">
   <div class="ipd-top" id="cabecera">
@@ -671,7 +672,7 @@ $('#vistaSel').addEventListener('change',ev=>{const v=ev.target.value;dash.setPa
 $('#ogUo').addEventListener('change',ev=>{dash.setParams({ouo:ev.target.value,oun:null});dash.setLink('organos-'+slug(ev.target.value));});
 $('#ogUn').addEventListener('change',ev=>dash.setParams({oun:ev.target.value||null}));
 $('#ogOic').addEventListener('click',orgOIC);
-$('#anioSel').addEventListener('change',e=>dash.setParams({anio:e.target.value}));
+$('#anioSel').addEventListener('change',e=>{const v=e.target.value;if(v==='2027'&&VISTA()!=='oper'){$('#vistaSel').value='oper';dash.setParams({anio:v,vista:'oper'});dash.setLink(st.tab);}else dash.setParams({anio:v});});
 document.querySelectorAll('#rgSw27 button').forEach(b=>b.addEventListener('click',ev=>{ev.stopPropagation();st.rg27=b.dataset.k;render();}));
 $('#q27').addEventListener('input',e=>{st.q27=e.target.value;st.r27=60;render();});
 $('#rMore27').addEventListener('click',()=>{st.r27=(st.r27||60)+60;render();});
@@ -701,7 +702,7 @@ applyMode();
 $('#modeBtn').addEventListener('click',()=>{modePref={auto:'movil',movil:'pc',pc:'auto'}[modePref];try{localStorage.setItem('ipd-modo',modePref);}catch(e){}applyMode();render();});
 function render(){applyMode();if(!ALL.length)return;const p=P(),e=esc();
   {const V=VISTA();ROOT.dataset.vista=V;$('#vistaSel').value=V;const nav=document.querySelector('.ipd-tabs');
-   if(V!=='oper'){nav.hidden=true;['#escBtn','#ftoggle','#filtros','#anioSel'].forEach(s=>$(s).hidden=true);
+   if(V!=='oper'){nav.hidden=true;['#escBtn','#ftoggle','#filtros'].forEach(s=>$(s).hidden=true);$('#anioSel').hidden=false;$('#anioSel').value='2026';
      document.querySelectorAll('.ipd-page').forEach(s=>s.classList.toggle('on',s.id===(V==='ejec'?'ejec':'org')));
      const c=String(ALL[0].corte||'').slice(0,10).split('-');$('#corte').textContent=`Actualizado al ${c[2]}/${c[1]}/${c[0]} · Pliego 342 · ${V==='ejec'?'Vista ejecutiva':'Vista órganos'}`;
      if(V==='ejec')drawEjec();else drawOrg();return;}
@@ -854,7 +855,7 @@ function drawJuegosTab(){const c=String(ALL[0].corte||'').slice(0,10).split('-')
   let n=0;document.querySelectorAll('#juegos>.ipd-card').forEach(c=>{const b=c.querySelector('.nro');if(b)b.textContent=++n;});}
 function drawGeneral27(p){const rs=rows27(p);const A=a27(rs);
   $('#p27Amt').textContent=fs(A.ppto);const v=$('#p27Var');v.replaceChildren();v.append(document.createTextNode(`frente al PIM 2026 (${fs(A.pim26)}): `));const b=el('b',null,`${A.var>=0?'+':'−'}${fs(Math.abs(A.var)).replace('S/ ','S/ ')} (${A.varp>=0?'+':''}${fp(A.varp)})`);b.style.color=A.var<0?'var(--r)':'#3f7d0f';v.append(b);
-  const bx=$('#p27Bars');bx.replaceChildren();const mx=Math.max(A.ppto,A.pim26)||1;[['PIM 2026',A.pim26,'#706F6F'],['Devengado 2026 a la fecha',A.dev26,RED],['Proyecto 2027',A.ppto,TQ]].forEach(([l,val,c])=>{const r=el('div','cad');const t=el('div','t');t.append(el('span',null,l),el('b',null,fs(val)));const tr=el('div','ipd-bar');tr.style.height='16px';seg(tr,[[val/mx*100,c,null]]);r.append(t,tr);bx.append(r);});
+  const bx=$('#p27Bars');bx.replaceChildren();const mx=Math.max(A.ppto,A.pim26)||1;[['PIM 2026',A.pim26,'#706F6F'],['Devengado 2026 (referencia nov. 2026, al armar el proyecto)',A.dev26,RED],['Proyecto 2027',A.ppto,TQ]].forEach(([l,val,c])=>{const r=el('div','cad');const t=el('div','t');t.append(el('span',null,l),el('b',null,fs(val)));const tr=el('div','ipd-bar');tr.style.height='16px';seg(tr,[[val/mx*100,c,null]]);r.append(t,tr);bx.append(r);});
   dt27($('#tblTipo27'),rows27(p,['tipo','uo']),'tipo','uo',{sk:'t27'});
   const rk=st.rg27||'rubro',ok=rk==='rubro'?'gen':'rubro';document.querySelectorAll('#rgSw27 button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===rk)));$('#card-rg27').dataset.fk=rk;$('#card-rg27').dataset.fk2=ok;
   dt27($('#tblRG27'),rows27(p,[rk,ok]),rk,ok,{sk:'rg27'+rk});
