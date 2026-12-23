@@ -198,7 +198,7 @@ if __name__ == '__main__':
     a.add_argument('--bin', default=os.path.join(os.path.dirname(__file__), '..', 'datos', 'datos.bin'))
     a.add_argument('--anio', type=int, default=2026)
     x = a.parse_args()
-    clave = os.environ.get('TABLERO_CLAVE') or sys.exit('Falta la variable TABLERO_CLAVE')
+    clave = (os.environ.get('TABLERO_CLAVE') or '').strip() or sys.exit('Falta la variable TABLERO_CLAVE')
     p = descifrar(open(x.bin, 'rb').read(), clave)
     corte = pd.Timestamp(x.corte)
     if corte.year != x.anio: sys.exit(f'Corte {x.corte} fuera del año {x.anio}: no se actualiza.')
