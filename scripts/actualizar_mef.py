@@ -232,6 +232,7 @@ if __name__ == '__main__':
     a.add_argument('--csv', required=True); a.add_argument('--corte', required=True, help='AAAA-MM-DD')
     a.add_argument('--bin', default=os.path.join(os.path.dirname(__file__), '..', 'datos', 'datos.bin'))
     a.add_argument('--anio', type=int, default=2026)
+    a.add_argument('--mef-publicado', default='', help='fecha y hora de publicación del archivo del MEF')
     x = a.parse_args()
     clave = (os.environ.get('TABLERO_CLAVE') or '').strip() or sys.exit('Falta la variable TABLERO_CLAVE')
     p = descifrar(open(x.bin, 'rb').read(), clave)
@@ -249,6 +250,12 @@ if __name__ == '__main__':
     proy, nn, sd = actualizar_registros(p['proy'], ag, x.corte, M)
     b64, nx = actualizar_excel(p['excel']['b64'], ag, proy, corte.strftime('%d/%m/%Y'), M, F)
     p.update(corte=x.corte, proy=proy); p['excel']['b64'] = b64
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    p['actualizado'] = datetime.now(ZoneInfo('America/Lima')).strftime('%Y-%m-%dT%H:%M')
+    if x.mef_publicado:
+        try: p['mef_publicado'] = pd.Timestamp(x.mef_publicado).tz_convert('America/Lima').strftime('%Y-%m-%dT%H:%M')
+        except Exception: p['mef_publicado'] = x.mef_publicado
     p['p2027'], n27 = enlazar_2027(p.get('p2027', []), proy)
     print(f'Enlace 2026-2027: {len(p["p2027"])} líneas ({n27} nuevas solo 2026)')
     open(x.bin, 'wb').write(cifrar(p, clave))
