@@ -133,6 +133,41 @@ def actualizar_registros(proy, ag, corte, M):
     return proy, len(nuevos), sin_dato
 
 
+# ------------------------------------------------------------------ enlace con el PIA 2027
+def enlazar_2027(p27, proy):
+    """Recalcula en los registros 2027 los montos 2026 vigentes (PIM, devengado y cierre estimado).
+    Enlace: finalidad + clasificador + rubro. Si una clave 2026 tiene varias líneas 2027, el monto se reparte
+    según el peso que tenía cada línea; las claves 2026 sin línea 2027 se agregan como 'solo 2026'."""
+    K = lambda r: (str(r.get('fin', ''))[:7], str(r['clasif']).split(' ')[0], str(r['rubro'])[:2])
+    cur = {}
+    for r in proy:
+        a = cur.setdefault(K(r), [0.0, 0.0, 0.0, r])
+        a[0] += float(r['pim']); a[1] += float(r['dev_fecha']); a[2] += float(r['anual_base'])
+    grupos = {}
+    for i, r in enumerate(p27):
+        if r.get('origen') != '2027': grupos.setdefault(K(r), []).append(i)
+    for k, idx in grupos.items():
+        pim, dev, est, _ = cur.get(k, [0.0, 0.0, 0.0, None])
+        w = [abs(float(p27[i].get('pim26') or 0)) for i in idx]
+        if sum(w) == 0: w = [abs(float(p27[i].get('ppto') or 0)) for i in idx]
+        if sum(w) == 0: w = [1.0] * len(idx)
+        t = sum(w)
+        for i, wi in zip(idx, w):
+            f = wi / t
+            p27[i].update(pim26=R(pim * f), dev26=R(dev * f), est26=R(est * f))
+    nid = max([int(r.get('id') or 0) for r in p27] + [0])
+    nuevos = 0
+    for k, (pim, dev, est, b) in cur.items():
+        if k in grupos or (abs(pim) < 0.005 and abs(dev) < 0.005 and abs(est) < 0.005): continue
+        nid += 1; nuevos += 1
+        p27.append(dict(id=nid, origen='2026', sf=int(b['sf']), fin=k[0], meta=b['meta'], uo=b.get('uo', ''), unidad=b.get('unidad', ''),
+                        tipo=b.get('tipo', ''), rubro=b['rubro'], gen=b['gen'], clasif=b['clasif'], esp_n=b.get('esp_n', ''), sgd_n=b.get('sgd_n', ''),
+                        tipo_ej=b.get('tipo_ej', ''), habil=b.get('habil', ''), tipo_pp=b.get('tipo_pp', ''), actividad=b.get('actividad', ''),
+                        ppto=0.0, pim26=R(pim), dev26=R(dev), est26=R(est)))
+        grupos[k] = [len(p27) - 1]
+    return p27, nuevos
+
+
 # ------------------------------------------------------------------ Excel mensualizado
 def actualizar_excel(b64, ag, proy, corte_dmy, M, F):
     import openpyxl
@@ -214,6 +249,8 @@ if __name__ == '__main__':
     proy, nn, sd = actualizar_registros(p['proy'], ag, x.corte, M)
     b64, nx = actualizar_excel(p['excel']['b64'], ag, proy, corte.strftime('%d/%m/%Y'), M, F)
     p.update(corte=x.corte, proy=proy); p['excel']['b64'] = b64
+    p['p2027'], n27 = enlazar_2027(p.get('p2027', []), proy)
+    print(f'Enlace 2026-2027: {len(p["p2027"])} líneas ({n27} nuevas solo 2026)')
     open(x.bin, 'wb').write(cifrar(p, clave))
     s = lambda k: T(sum(float(r[k]) for r in proy))
     print(f'OK corte {x.corte}: {len(proy)} registros ({nn} nuevos, {sd} sin fila en el CSV) · PIM {s("pim")} · cert {s("cert")} · '

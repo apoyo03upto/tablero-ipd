@@ -21,6 +21,14 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
 .lg-rem{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--color-fg-muted)}
 .lg-msg{font-size:12.5px;color:#CB2F1D;min-height:1em}
 .lg-out{position:fixed;right:10px;bottom:10px;font:inherit;font-size:11px;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg-muted);border-radius:999px;padding:4px 10px;cursor:pointer;z-index:20}
+
+/* === Área de datos estilo hoja de cálculo: fondo blanco y cuadrícula gris (los encabezados no cambian) === */
+.ipd table td{background:#fff!important;color:#1f1f1f;border:1px solid #d9d9d9!important;font-variant-numeric:tabular-nums}
+.ipd table tbody tr:hover td{background:#f5f8ff!important}
+.ipd table tr.mh td,.ipd table tr.det td{background:#fff!important}
+.ipd table tr.det td{color:#555}
+.ipd table tr:last-child td,.ipd table tfoot td{border-bottom-color:#bfbfbf!important}
+.ipd-tbl{background:#fff}
 </style>
 <script src="vendor/d3.min.js"></script>
 </head><body>
@@ -509,9 +517,9 @@ document.getElementById('lgForm').addEventListener('submit',async ev=>{ev.preven
 
   <section class="ipd-page" id="general27" role="tabpanel">
     <div class="ipd-card ipd-hero" id="card-p27" data-nobadge="">
-      <h2><b class="nro"></b>Proyecto de presupuesto 2027 <span>sujeto a aprobación del PIA</span></h2>
+      <h2><b class="nro"></b>PIA 2027 <span>presupuesto institucional de apertura</span></h2>
       <div class="p27">
-        <div class="p27m"><div class="lab">Presupuesto proyectado 2027</div><div class="amt" id="p27Amt">—</div><div class="gap" id="p27Var"></div></div>
+        <div class="p27m"><div class="lab">PIA 2027</div><div class="amt" id="p27Amt">—</div><div class="gap" id="p27Var"></div></div>
         <div class="p27b" id="p27Bars"></div>
       </div>
     </div>
@@ -539,7 +547,7 @@ document.getElementById('lgForm').addEventListener('submit',async ev=>{ev.preven
       <div class="ipd-ctrl"><label>Buscar<input type="search" id="q27" placeholder="Meta, órgano, clasificador…"></label></div>
       <div class="ipd-regbar"><div id="regFlt27" class="ipd-regflt"></div></div>
       <div class="ipd-tbl"><table id="regtbl27"><thead><tr class="grp"><th></th><th class="g4" colspan="1">2027</th><th class="g1" colspan="2">2026</th><th class="g3" colspan="2">Variación</th></tr>
-        <tr><th>Meta 2027</th><th class="n">Proyecto 2027</th><th class="n">PIM 2026</th><th class="n">Devengado 2026</th><th class="n">Var. S/ (2027 − PIM 2026)</th><th class="n">Var. %</th></tr></thead><tbody></tbody></table></div>
+        <tr><th>Meta 2027</th><th class="n">PIA 2027</th><th class="n">PIM 2026</th><th class="n">Devengado 2026</th><th class="n">Var. S/ (2027 − PIM 2026)</th><th class="n">Var. %</th></tr></thead><tbody></tbody></table></div>
       <button class="ipd-more" id="rMore27" hidden>Mostrar más</button>
       <p class="ipd-note">Enlace 2026–2027 por finalidad (meta) + clasificador + rubro; la secuencia funcional se renumera en 2027. Las líneas 2026 sin continuidad se agrupan al final.</p>
     </div>
@@ -552,7 +560,7 @@ document.getElementById('lgForm').addEventListener('submit',async ev=>{ev.preven
       <div id="jgMain"></div>
     </div>
     <div class="ipd-card" id="card-jg2" data-nobadge="1">
-      <h2><b class="nro"></b>Por genérica de gasto <span>2026 ejecución · 2027 proyecto</span></h2>
+      <h2><b class="nro"></b>Por genérica de gasto <span>2026 ejecución · 2027 PIA</span></h2>
       <div id="jgGen"></div>
     </div>
     <div class="ipd-card" id="card-jg3" data-nobadge="1">
@@ -815,7 +823,7 @@ const fV=v=>(v>0?'+':'')+fT(v);
 function varCell(v,pct){const td=el('td','n vr'+(v<-0.5?' neg':v>0.5?' pos':''),pct?(isFinite(v)?(v>0?'+':'')+fp(v):'—'):fV(v));return td;}
 function dt27(box,rows,k1,k2,o){box.replaceChildren();const p=P(),pc=isPC();ftag(box,k1,p);if(k2)ftag(box,k2,p);
   const wrap=el('div','ipd-tbl dt');const tb=el('table');const th=el('thead');const hr=el('tr');
-  (pc?['','Proyecto 2027','PIM 2026','Var. S/','Var. %']:['','Proy.2027','PIM 2026','Var.','Var.%']).forEach((h,i)=>hr.append(el('th',i?'n':null,h)));th.append(hr);tb.append(th);
+  (pc?['','PIA 2027','PIM 2026','Var. S/','Var. %']:['','PIA 2027','PIM 2026','Var.','Var.%']).forEach((h,i)=>hr.append(el('th',i?'n':null,h)));th.append(hr);tb.append(th);
   const body=el('tbody');const line=(nm,a,cls,l2)=>{const tr=el('tr',cls);const c=el('td','nm'+(l2?' l2':''));c.append(nm);tr.append(c,el('td','n',fT(a.ppto)),el('td','n',fT(a.pim26)),varCell(a.var),varCell(a.varp,true));return tr;};
   let items=[...groupBy(rows,k1)].map(([v,rs])=>({v,rs,a:a27(rs)})).sort((x,y)=>(y.a.ppto+y.a.pim26)-(x.a.ppto+x.a.pim26));
   for(const it of items){const kk=(o.sk||k1)+'|'+it.v;const sel=inSel(p[k1],it.v);const op=k2&&(st.open.has(kk)||sel||(p[k2]&&it.rs.some(r=>inSel(p[k2],r[k2]))));
@@ -824,20 +832,20 @@ function dt27(box,rows,k1,k2,o){box.replaceChildren();const p=P(),pc=isPC();ftag
     if(op)[...groupBy(it.rs,k2)].map(([v,rs])=>({v,a:a27(rs)})).sort((x,y)=>(y.a.ppto+y.a.pim26)-(x.a.ppto+x.a.pim26)).forEach(s=>{const ss=inSel(p[k2],s.v);const sr=line(short(k2,s.v),s.a,'s'+(ss?' sel':'')+(p[k2]&&!ss?' dimr':''),1);sr.style.cursor='pointer';
       sr.addEventListener('click',()=>{const u={};u[k2]=togVal(p,k2,s.v);if(!ss&&!inSel(p[k1],it.v))u[k1]=togVal(p,k1,it.v);dash.setParams(u);});body.append(sr);});}
   if(items.length>1)body.append(line('Total',a27(rows),'t'));tb.append(body);wrap.append(tb);box.append(wrap);
-  if(!pc)box.append(el('div','ipd-note','S/ millones · Var.: proyecto 2027 − PIM 2026'));}
+  if(!pc)box.append(el('div','ipd-note','S/ millones · Var.: PIA 2027 − PIM 2026'));}
 const EV={'0448731':'XX Juegos Panamericanos','0472251':'VIII Juegos Parapanamericanos','0038912':'Transferencia financiera (org. internacionales)'};
 function drawJuegos(box){box.replaceChildren();const j26=ALL.filter(r=>r.tipo==='Juegos Lima 2027'),j27=ALL27.filter(r=>r.tipo==='Juegos Lima 2027'&&r.origen!=='2026');
   const ev=r=>EV[r.fin]||'Gestión y soporte (otras metas)';const G=new Map();const add=(k,f,v)=>{const g=G.get(k)||{pim:0,dev:0,p27:0};g[f]+=v;G.set(k,g);};
   j26.forEach(r=>{add(ev(r),'pim',r.pim);add(ev(r),'dev',r.dev_fecha);});j27.forEach(r=>add(ev(r),'p27',r.ppto));
   const it=[...G].map(([k,g])=>({k,...g,tot:g.pim+g.p27})).sort((a,b)=>b.tot-a.tot);const T=it.reduce((s,g)=>({pim:s.pim+g.pim,dev:s.dev+g.dev,p27:s.p27+g.p27,tot:s.tot+g.tot}),{pim:0,dev:0,p27:0,tot:0});
-  const hd=el('div','jg-tot');[['PIM 2026',T.pim,'#706F6F'],['Devengado 2026',T.dev,RED],['Proyecto 2027',T.p27,TQ],['Total del ciclo',T.tot,'var(--color-fg)']].forEach(([l,v,c])=>{const d=el('div');d.append(el('em',null,l));const b=el('b',null,fs(v));b.style.color=c;d.append(b);hd.append(d);});box.append(hd);
+  const hd=el('div','jg-tot');[['PIM 2026',T.pim,'#706F6F'],['Devengado 2026',T.dev,RED],['PIA 2027',T.p27,TQ],['Total del ciclo',T.tot,'var(--color-fg)']].forEach(([l,v,c])=>{const d=el('div');d.append(el('em',null,l));const b=el('b',null,fs(v));b.style.color=c;d.append(b);hd.append(d);});box.append(hd);
   const mx=Math.max(...it.map(g=>g.tot))||1;
   it.forEach(g=>{const r=el('div','jg-row');const t=el('div','t');t.append(el('b',null,g.k),el('span',null,fs(g.tot)));const bar=el('div','ipd-bar');bar.style.height='18px';bar.style.width=Math.max(12,g.tot/mx*100)+'%';
     seg(bar,[[g.dev/g.tot*100,RED,null],[(g.pim-g.dev)/g.tot*100,'#E8A49B',null],[g.p27/g.tot*100,TQ,null]]);
-    const m=el('div','mg');[['2026 · PIM',g.pim],['2026 · Devengado',g.dev,g.pim>0?g.dev/g.pim:null],['2027 · Proyecto',g.p27]].forEach(([l,v,pc])=>{const d=el('div');d.append(el('em',null,l),el('b',null,fm(v)));if(pc!=null){const s=semSpan(pc);d.append(s);}m.append(d);});
+    const m=el('div','mg');[['2026 · PIM',g.pim],['2026 · Devengado',g.dev,g.pim>0?g.dev/g.pim:null],['2027 · PIA',g.p27]].forEach(([l,v,pc])=>{const d=el('div');d.append(el('em',null,l),el('b',null,fm(v)));if(pc!=null){const s=semSpan(pc);d.append(s);}m.append(d);});
     r.append(t,bar,m);box.append(r);});
-  leg(box,[['Devengado 2026',RED],['Saldo 2026 (PIM − Dev.)','#E8A49B'],['Proyecto 2027',TQ]]);
-  box.append(el('p','ipd-note','2026: líneas JJ_PANAM2027, JJ_PARAPAN2027 y PIA IPD (tipo "Juegos Lima 2027" de la Tabla maestros). 2027: proyecto de presupuesto, asignado de forma global por evento (aún sin distribuir por unidad). Este cuadro no se ve afectado por filtros.'));}
+  leg(box,[['Devengado 2026',RED],['Saldo 2026 (PIM − Dev.)','#E8A49B'],['PIA 2027',TQ]]);
+  box.append(el('p','ipd-note','2026: líneas JJ_PANAM2027, JJ_PARAPAN2027 y PIA IPD (tipo "Juegos Lima 2027" de la Tabla maestros). 2027: PIA, asignado de forma global por evento (aún sin distribuir por unidad). Este cuadro no se ve afectado por filtros.'));}
 function leg(box,items){const d=el('div','ipd-leg');items.forEach(([l,c])=>{const s=el('span');const i=el('i');i.style.background=c;s.append(i,l);d.append(s);});box.append(d);}
 function jgTable(box,H,rows,total){box.replaceChildren();const w=el('div','ipd-tbl dt');const tb=el('table');const th=el('thead');const hr=el('tr');H.forEach((h,i)=>hr.append(el('th',i?'n':null,h)));th.append(hr);tb.append(th);
   const body=el('tbody');rows.concat(total?[total]:[]).forEach((r,ri)=>{const tr=el('tr',total&&ri===rows.length?'t':'g');r.forEach((c,i)=>{const td=el('td',i?'n':'nm');if(c instanceof Node)td.append(c);else td.textContent=c;tr.append(td);});body.append(tr);});
@@ -848,14 +856,14 @@ function drawJuegosTab(){const c=String(ALL[0].corte||'').slice(0,10).split('-')
   const G=new Map();const g=k=>{if(!G.has(k))G.set(k,{pim:0,dev:0,p27:0});return G.get(k);};
   j26.forEach(r=>{const x=g(r.gen);x.pim+=r.pim;x.dev+=r.dev_fecha;});j27.forEach(r=>{g(r.gen).p27+=r.ppto;});
   const T={pim:0,dev:0,p27:0};const rows=[...G].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,x])=>{T.pim+=x.pim;T.dev+=x.dev;T.p27+=x.p27;return [short('gen',k),fT(x.pim),fT(x.dev),semSpan(x.pim>0?x.dev/x.pim:NaN),fT(x.p27),fT(x.pim+x.p27)];});
-  jgTable($('#jgGen'),isPC()?['Genérica','PIM 2026','Devengado 2026','% Dev.','Proyecto 2027','Total ciclo']:['Genérica','PIM 26','Dev. 26','%Dev.','Proy. 27','Total'],rows,['Total',fT(T.pim),fT(T.dev),semSpan(T.pim>0?T.dev/T.pim:NaN),fT(T.p27),fT(T.pim+T.p27)]);
+  jgTable($('#jgGen'),isPC()?['Genérica','PIM 2026','Devengado 2026','% Dev.','PIA 2027','Total ciclo']:['Genérica','PIM 26','Dev. 26','%Dev.','PIA 27','Total'],rows,['Total',fT(T.pim),fT(T.dev),semSpan(T.pim>0?T.dev/T.pim:NaN),fT(T.p27),fT(T.pim+T.p27)]);
   const L=[...groupBy(j26,'linea')].map(([k,rs])=>({k,a:agg(rs,'base')})).sort((x,y)=>y.a.pim-x.a.pim);const A=agg(j26,'base');
   const lr=L.map(({k,a})=>[k,fT(a.pim),fT(a.cert),fT(a.dev_fecha),semSpan(a.pct_fecha),fT(a.saldo_fecha)]);
   jgTable($('#jgLin'),isPC()?['Línea','PIM','Certificado','Devengado','% Dev.','PIM − Dev.']:['Línea','PIM','Cert.','Dev.','%Dev.','S.Dev.'],lr,['Total',fT(A.pim),fT(A.cert),fT(A.dev_fecha),semSpan(A.pct_fecha),fT(A.saldo_fecha)]);
   let n=0;document.querySelectorAll('#juegos>.ipd-card').forEach(c=>{const b=c.querySelector('.nro');if(b)b.textContent=++n;});}
 function drawGeneral27(p){const rs=rows27(p);const A=a27(rs);
   $('#p27Amt').textContent=fs(A.ppto);const v=$('#p27Var');v.replaceChildren();v.append(document.createTextNode(`frente al PIM 2026 (${fs(A.pim26)}): `));const b=el('b',null,`${A.var>=0?'+':'−'}${fs(Math.abs(A.var)).replace('S/ ','S/ ')} (${A.varp>=0?'+':''}${fp(A.varp)})`);b.style.color=A.var<0?'var(--r)':'#3f7d0f';v.append(b);
-  const bx=$('#p27Bars');bx.replaceChildren();const mx=Math.max(A.ppto,A.pim26)||1;[['PIM 2026',A.pim26,'#706F6F'],['Devengado 2026 (referencia nov. 2026, al armar el proyecto)',A.dev26,RED],['Proyecto 2027',A.ppto,TQ]].forEach(([l,val,c])=>{const r=el('div','cad');const t=el('div','t');t.append(el('span',null,l),el('b',null,fs(val)));const tr=el('div','ipd-bar');tr.style.height='16px';seg(tr,[[val/mx*100,c,null]]);r.append(t,tr);bx.append(r);});
+  const bx=$('#p27Bars');bx.replaceChildren();const mx=Math.max(A.ppto,A.pim26)||1;[['PIM 2026',A.pim26,'#706F6F'],['Devengado 2026 al '+String(ALL[0].corte||'').slice(0,10).split('-').reverse().join('/'),A.dev26,RED],['PIA 2027',A.ppto,TQ]].forEach(([l,val,c])=>{const r=el('div','cad');const t=el('div','t');t.append(el('span',null,l),el('b',null,fs(val)));const tr=el('div','ipd-bar');tr.style.height='16px';seg(tr,[[val/mx*100,c,null]]);r.append(t,tr);bx.append(r);});
   dt27($('#tblTipo27'),rows27(p,['tipo','uo']),'tipo','uo',{sk:'t27'});
   const rk=st.rg27||'rubro',ok=rk==='rubro'?'gen':'rubro';document.querySelectorAll('#rgSw27 button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===rk)));$('#card-rg27').dataset.fk=rk;$('#card-rg27').dataset.fk2=ok;
   dt27($('#tblRG27'),rows27(p,[rk,ok]),rk,ok,{sk:'rg27'+rk});
@@ -881,7 +889,7 @@ function render27(p){const box=$('#filtros');box.replaceChildren();
   for(const k of F27){const cnt=new Map();for(const r of ALL27)if(match27(r,p,[k]))cnt.set(r[k],(cnt.get(r[k])||0)+1);filterField(box,k,p,cnt,FLAB[k]||k);}
   const ks=F27.filter(k=>p[k]);$('#ftoggle').textContent=ks.length?`Filtros (${ks.length})`:'Filtros';
   if(ks.length){const b=el('button','ipd-fclear',`Limpiar ${ks.length} ${ks.length===1?'filtro':'filtros'}`);b.addEventListener('click',()=>{const o={};ks.forEach(k=>o[k]=null);dash.setParams(o);});box.append(b);}
-  $('#corte').textContent='Proyecto de presupuesto 2027 · Pliego 342';
+  $('#corte').textContent='PIA 2027 · Pliego 342 · comparado con la ejecución 2026 al '+String(ALL[0].corte||'').slice(0,10).split('-').reverse().join('/');
   setTimeout(badges,0);
   if(st.tab==='general')drawGeneral27(p);if(st.tab==='dimension')drawDim27(p);if(st.tab==='registros')drawReg27(p);}
 
@@ -955,7 +963,7 @@ function drawEjec(){const rows=ALL;const B=agg(rows,'base'),G=agg(rows,'prog');c
     O.map(x=>({title:'Ver detalle de '+x.u,click:()=>{dash.setParams({vista:'org',ouo:x.u,oun:null});dash.setLink('organos-'+slug(x.u));},cells:[x.u,fT(x.b.pim),semSpan(x.b.pct_fecha),fp(pctOf(x.b.anual,x.b.pim)),fp(pctOf(x.g.anual,x.b.pim)),fT(x.b.pim-x.b.anual)]})));
   // juegos
   const j=rows.filter(r=>r.tipo==='Juegos Lima 2027'),jb=agg(j,'base');const p27=ALL27.filter(r=>r.tipo==='Juegos Lima 2027'&&r.origen!=='2026').reduce((s,r)=>s+r.ppto,0);
-  kpis($('#ejJg'),[['PIM 2026',fs(jb.pim),''],['Devengado 2026',fs(jb.dev_fecha),semSpan(jb.pct_fecha),'rd'],['Cierre estimado 2026',fs(jb.anual),fp(pctOf(jb.anual,jb.pim)),'na'],['Proyecto 2027',p27?fs(p27):'—','','tq'],['Total del ciclo',fs(jb.pim+p27),'PIM 2026 + proyecto 2027']]);}
+  kpis($('#ejJg'),[['PIM 2026',fs(jb.pim),''],['Devengado 2026',fs(jb.dev_fecha),semSpan(jb.pct_fecha),'rd'],['Cierre estimado 2026',fs(jb.anual),fp(pctOf(jb.anual,jb.pim)),'na'],['PIA 2027',p27?fs(p27):'—','','tq'],['Total del ciclo',fs(jb.pim+p27),'PIM 2026 + PIA 2027']]);}
 function kpisInto(box,items){const d=el('div','ej-k');box.append(d);kpis(d,items);}
 /* ---------- vista órganos ---------- */
 function drawOrg(){const p=P();let uos=[...new Set(ALL.map(r=>r.uo))].sort((a,b)=>a.localeCompare(b,'es'));
