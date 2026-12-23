@@ -43,6 +43,7 @@ jobs:
           if [[ "$CORTE" > "2026-12-31" ]]; then CORTE=2026-12-31; fi
           PREV=$(cat datos/ultimo_mef.txt 2>/dev/null || echo "")
           echo "corte=$CORTE" >> "$GITHUB_OUTPUT"
+          echo "lm=$LM" >> "$GITHUB_OUTPUT"
           if [ -n "$LM" ] && [ "$LM" = "$PREV" ] && [ "${{ github.event_name }}" = "schedule" ]; then
             echo "nuevo=no" >> "$GITHUB_OUTPUT"; echo "Sin cambios en el archivo del MEF."
           else
@@ -57,7 +58,7 @@ jobs:
         if: steps.mef.outputs.nuevo == 'si'
         env:
           TABLERO_CLAVE: ${{ secrets.TABLERO_CLAVE }}
-        run: python scripts/actualizar_mef.py --csv /tmp/gasto.csv --corte "${{ steps.mef.outputs.corte }}"
+        run: python scripts/actualizar_mef.py --csv /tmp/gasto.csv --corte "${{ steps.mef.outputs.corte }}" --mef-publicado "${{ steps.mef.outputs.lm }}"
 
       - name: Publicar
         if: steps.mef.outputs.nuevo == 'si'
