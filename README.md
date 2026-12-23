@@ -8,7 +8,10 @@ Tablero de ejecución presupuestal 2026 y proyecto 2027 del IPD (Pliego 342, UE 
 - `scripts/actualizar_mef.py`: actualiza la ejecución con el archivo público *2026-Gasto-Diario.csv* del MEF (Consulta Amigable, actualización diaria).
 - `.github/workflows/actualizar.yml`: corre el actualizador dos veces al día y con el botón **Run workflow**.
 - `datos/historial.csv`: un renglón por corte publicado (fecha, registros, PIM, certificado, compromiso y devengado en millones).
-- `herramientas/cifrar.py`: genera `datos.bin` desde cero o con otra contraseña.
+- `herramientas/cifrar.py`: genera `datos.bin` desde cero (uso técnico).
+- `herramientas/cambiar_clave.py`: cambia la contraseña de `datos.bin` sin perder datos.
+
+Manual completo de uso, actualización y mantenimiento: ver el documento "Manual del tablero web de presupuesto IPD".
 
 ## Puesta en marcha (una sola vez)
 1. Crear el repositorio `tablero-ipd` (público) y subir **todo** el contenido de esta carpeta, incluidos `.nojekyll` y `.github/`.
