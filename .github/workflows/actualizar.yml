@@ -2,8 +2,7 @@ name: Actualizar ejecución (Datos Abiertos MEF)
 
 on:
   schedule:
-    - cron: '17 12 * * *'   # todos los días, 7:17 a. m. hora de Lima
-    - cron: '17 23 * * *'   # y 6:17 p. m. hora de Lima
+    - cron: '17 18 * * *'   # una vez al día, 1:17 p. m. hora de Lima (el MEF publica en la mañana el cierre del día anterior)
   workflow_dispatch:         # botón "Run workflow" en la pestaña Actions
 
 permissions:
@@ -34,10 +33,11 @@ jobs:
         run: |
           LM=$(curl -sIL --retry 3 "$URL_MEF" | grep -i '^last-modified:' | tail -1 | cut -d' ' -f2- | tr -d '\r')
           echo "Última modificación del archivo MEF: ${LM:-desconocida}"
+          # El archivo del MEF trae lo ejecutado hasta las 23:59 del día anterior a su publicación.
           if [ -n "$LM" ]; then
-            CORTE=$(TZ=America/Lima date -d "$LM" +%Y-%m-%d)
+            CORTE=$(TZ=America/Lima date -d "$(TZ=America/Lima date -d "$LM" +%Y-%m-%d) -1 day" +%Y-%m-%d)
           else
-            CORTE=$(TZ=America/Lima date +%Y-%m-%d)
+            CORTE=$(TZ=America/Lima date -d "yesterday" +%Y-%m-%d)
           fi
           # Después del 31/12 el archivo 2026 sigue recibiendo ajustes de cierre: se publican como corte 31/12.
           if [[ "$CORTE" > "2026-12-31" ]]; then CORTE=2026-12-31; fi
