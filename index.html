@@ -761,7 +761,7 @@ const rowsXX=(p,ks)=>ALL.filter(r=>{for(const k of FILTERS){if(ks.includes(k))co
 function semC(p){const sc=stdCorte();if(!isFinite(p)||!isFinite(sc))return '';return p>=sc?'v':p>=sc-0.10?'a':'r';}
 const SEMCOL={v:'#3f7d0f',a:'#9a6b00',r:'#CB2F1D','':'var(--color-fg)'};
 function hdrFecha(){const f=x=>{const [y,m,d]=String(x).slice(0,10).split('-');return `${d}/${m}/${y}`;};const c=ALL[0]&&ALL[0].corte;if(!c)return '';const M=window.IPD_META||{};
-  if(!M.act)return `Actualizado al ${f(c)}`;const h=String(M.act).slice(11,16);return `Datos al ${f(c)} · actualizado el ${f(M.act)} a las ${h}`;}
+  if(!M.act)return `Actualizado al ${f(c)}`;const h=String(M.act).slice(11,16);return `Datos al cierre del ${f(c)} · actualizado el ${f(M.act)} a las ${h}`;}
 function mesFrac(){const c=ALL[0]&&ALL[0].corte;if(!c)return NaN;const [y,m,d]=String(c).slice(0,10).split('-').map(Number);return d/new Date(y,m,0).getDate();}
 const fT=v=>isPC()?fm(v):(v/1e6).toLocaleString('es-PE',{minimumFractionDigits:1,maximumFractionDigits:1});
 function semSpan(p){const s=el('span','sem '+semC(p),fp(p));return s;}
