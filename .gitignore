@@ -1,0 +1,6 @@
+*.json
+*.xlsx
+*.xls
+*.csv
+!datos/historial.csv
+__pycache__/
