@@ -22,6 +22,17 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
 .lg-msg{font-size:12.5px;color:#CB2F1D;min-height:1em}
 .lg-out{position:fixed;right:10px;bottom:10px;font:inherit;font-size:11px;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg-muted);border-radius:999px;padding:4px 10px;cursor:pointer;z-index:20}
 
+/* === Actualización con ReporteGasto === */
+#rgDlg{border:1px solid var(--color-border-line);border-radius:14px;padding:0;max-width:440px;width:calc(100% - 24px);background:var(--color-panel);color:var(--color-fg);box-shadow:0 10px 32px rgba(0,0,0,.2)}
+#rgDlg::backdrop{background:rgba(0,0,0,.35)}
+#rgDlg .rg-top{background:#CB2F1D;color:#fff;padding:14px 18px}#rgDlg .rg-top h2{margin:0;font-size:17px}#rgDlg .rg-top p{margin:3px 0 0;font-size:12px;opacity:.9}
+#rgDlg ol{margin:14px 18px 6px 36px;padding:0;font-size:13.5px;line-height:1.45}#rgDlg li{margin-bottom:8px}
+#rgDlg .rg-nota{margin:0 18px 12px;font-size:12px;color:var(--color-fg-muted)}
+#rgDlg .rg-bt{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 16px}
+#rgDlg .rg-bt a,#rgDlg .rg-bt button{font:inherit;font-size:13px;font-weight:700;padding:8px 12px;border-radius:8px;text-decoration:none;cursor:pointer;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg)}
+#rgDlg .rg-bt .pri{background:#CB2F1D;border-color:#CB2F1D;color:#fff}
+#rgDlg .rg-est{margin:0 18px 12px;font-size:12.5px;font-weight:700;min-height:1em}
+
 /* === Área de datos estilo hoja de cálculo: fondo blanco y cuadrícula gris (los encabezados no cambian) === */
 .ipd table td{background:#fff!important;color:#1f1f1f;border:1px solid #d9d9d9!important;font-variant-numeric:tabular-nums}
 .ipd table tbody tr:hover td{background:#f5f8ff!important}
@@ -37,6 +48,22 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
 <form class="lg-form" id="lgForm" autocomplete="off"><label for="lgPw">Contraseña</label><input type="password" id="lgPw" required autofocus>
 <label class="lg-rem"><input type="checkbox" id="lgRem"> Recordar en esta pestaña</label>
 <button id="lgBtn" type="submit">Ingresar</button><div class="lg-msg" id="lgMsg" role="alert"></div></form></div></div>
+<dialog id="rgDlg" aria-labelledby="rgTit">
+  <div class="rg-top"><h2 id="rgTit">Actualizar con un ReporteGasto</h2><p>Para tener la ejecución del momento, sin esperar al MEF.</p></div>
+  <ol>
+    <li>Descarga del SIAF el <b>ReporteGasto</b> del Pliego 342, año 2026, como siempre (archivo .xls).</li>
+    <li>Pulsa <b>Ir a subir el archivo</b>. Se abre GitHub en la carpeta <i>entrada</i> (con la cuenta apoyo03upto). Arrastra el archivo y pulsa el botón verde <b>Commit changes</b>.</li>
+    <li>Vuelve aquí y pulsa <b>Comprobar</b>. En 1 o 2 minutos el tablero toma los datos nuevos.</li>
+  </ol>
+  <p class="rg-nota">La actualización automática de las mañanas sigue igual. Si un archivo trae menos devengado del que ya está publicado, no se aplica.</p>
+  <p class="rg-est" id="rgEst" aria-live="polite"></p>
+  <div class="rg-bt">
+    <a class="pri" href="https://github.com/apoyo03upto/tablero-ipd/upload/main/entrada" target="_blank" rel="noopener">Ir a subir el archivo</a>
+    <button type="button" id="rgChk">Comprobar</button>
+    <a href="https://github.com/apoyo03upto/tablero-ipd/actions" target="_blank" rel="noopener">Ver avance</a>
+    <button type="button" id="rgCerrar">Cerrar</button>
+  </div>
+</dialog>
 <script>
 /* Sustituto del motor de tableros de Claude para la versión web */
 (function(){const ds={proy:{status:'loading'},p2027:{status:'loading'}};let p={};const cbs=[];
@@ -45,21 +72,35 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
     setParams:o=>{for(const k in o){const v=o[k];if(v==null||v==='')delete p[k];else p[k]=v;}fire();},
     resetParams:()=>{p={};fire();},refresh:fire,
     setLink:id=>{try{history.replaceState(null,'','#'+id);}catch(e){}},
-    _load:D=>{window.IPD_META={act:D.actualizado||'',mef:D.mef_publicado||''};ds.proy={status:'ok',data:D.proy};ds.p2027={status:'ok',data:D.p2027};fire();}};
+    _load:D=>{window.IPD_META={act:D.actualizado||'',mef:D.mef_publicado||'',fuente:D.fuente||'MEF'};ds.proy={status:'ok',data:D.proy};ds.p2027={status:'ok',data:D.p2027};fire();}};
 })();
-async function ipdUnlock(pw){const r=await fetch('datos/datos.bin',{cache:'no-store'});if(!r.ok)throw new Error('datos');const u=new Uint8Array(await r.arrayBuffer());
+let IPD_K=null;
+async function ipdUnlock(pw){const r=await fetch('datos/datos.bin?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('datos');const u=new Uint8Array(await r.arrayBuffer());
   if(String.fromCharCode(...u.slice(0,4))!=='IPD1')throw new Error('formato');const it=new DataView(u.buffer).getUint32(4);
   const salt=u.slice(8,24),iv=u.slice(24,36),ct=u.slice(36);
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
   let pt;try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);}catch(e){const x=new Error('clave');x.code='clave';throw x;}
   const txt=await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return JSON.parse(txt);}
-async function ipdStart(pw,rem){const D=await ipdUnlock(pw);
+async function ipdStart(pw,rem){const D=await ipdUnlock(pw);IPD_K=pw;
   const xu=URL.createObjectURL(new Blob([JSON.stringify(D.excel)],{type:'application/json'}));if(D.proy[0])D.proy[0].xls_url=xu;
   try{if(rem)sessionStorage.setItem('ipd-k',pw);}catch(e){}
   document.getElementById('login').hidden=true;document.getElementById('dash-root').hidden=false;
   const o=document.createElement('button');o.className='lg-out';o.textContent='Cerrar sesión';o.onclick=()=>{try{sessionStorage.removeItem('ipd-k');}catch(e){}location.reload();};document.body.append(o);
   dash._load(D);}
+/* Botón ⬆ Actualizar: guía para subir un ReporteGasto y comprobación de los datos nuevos */
+(function(){const g=id=>document.getElementById(id),dlg=g('rgDlg'),est=g('rgEst');
+  const ff=x=>{const [y,m,d]=String(x).slice(0,10).split('-');return `${d}/${m}/${y} ${String(x).slice(11,16)}`;};
+  document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#subirRG')){est.textContent='';if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');}});
+  g('rgCerrar').addEventListener('click',()=>{if(dlg.close)dlg.close();else dlg.removeAttribute('open');});
+  g('rgChk').addEventListener('click',async()=>{const b=g('rgChk');b.disabled=true;est.textContent='Comprobando…';
+    try{const D=await ipdUnlock(IPD_K);const prev=(window.IPD_META||{}).act||'';
+      if(D.actualizado&&D.actualizado!==prev){const xu=URL.createObjectURL(new Blob([JSON.stringify(D.excel)],{type:'application/json'}));if(D.proy[0])D.proy[0].xls_url=xu;
+        dash._load(D);est.textContent=`Listo: el tablero ya muestra los datos actualizados el ${ff(D.actualizado)}.`;}
+      else est.textContent=`Todavía no hay datos nuevos (los actuales son del ${ff(prev)}). Si ya subiste el archivo, espera un minuto y vuelve a comprobar.`;}
+    catch(e){est.textContent='No se pudo comprobar. Recarga la página e ingresa la clave.';}
+    b.disabled=false;});
+})();
 document.getElementById('lgForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=document.getElementById('lgBtn'),m=document.getElementById('lgMsg');
   b.disabled=true;b.textContent='Verificando…';m.textContent='';
   try{await ipdStart(document.getElementById('lgPw').value,document.getElementById('lgRem').checked);}
@@ -400,6 +441,7 @@ document.getElementById('lgForm').addEventListener('submit',async ev=>{ev.preven
   <div class="ipd-top" id="cabecera">
     <div class="row">
       <h1>Presupuesto IPD<small id="corte" data-source="proy">Actualizado: —</small></h1>
+      <button id="subirRG" class="ipd-anio ipd-xls" title="Actualizar ahora con un ReporteGasto del SIAF">⬆ Actualizar</button>
       <button id="xlsMens" class="ipd-anio ipd-xls" title="Descargar el Excel mensualizado 2026 (detalle por registro)">⬇ Excel</button>
       <select id="vistaSel" class="ipd-anio ipd-vista" aria-label="Vista"><option value="ejec">Vista ejecutiva</option><option value="oper">Vista operativa</option><option value="org">Vista órganos</option></select>
       <select id="anioSel" class="ipd-anio" aria-label="Año"><option value="2026">2026</option><option value="2027">2027</option></select>
@@ -761,7 +803,9 @@ const rowsXX=(p,ks)=>ALL.filter(r=>{for(const k of FILTERS){if(ks.includes(k))co
 function semC(p){const sc=stdCorte();if(!isFinite(p)||!isFinite(sc))return '';return p>=sc?'v':p>=sc-0.10?'a':'r';}
 const SEMCOL={v:'#3f7d0f',a:'#9a6b00',r:'#CB2F1D','':'var(--color-fg)'};
 function hdrFecha(){const f=x=>{const [y,m,d]=String(x).slice(0,10).split('-');return `${d}/${m}/${y}`;};const c=ALL[0]&&ALL[0].corte;if(!c)return '';const M=window.IPD_META||{};
-  if(!M.act)return `Actualizado al ${f(c)}`;const h=String(M.act).slice(11,16);return `Datos al cierre del ${f(c)} · actualizado el ${f(M.act)} a las ${h}`;}
+  if(!M.act)return `Actualizado al ${f(c)}`;const h=String(M.act).slice(11,16);
+  if(M.fuente==='SIAF')return `Datos del SIAF (ReporteGasto) al ${f(M.act)} a las ${h}`;
+  return `Datos al cierre del ${f(c)} · actualizado el ${f(M.act)} a las ${h}`;}
 function mesFrac(){const c=ALL[0]&&ALL[0].corte;if(!c)return NaN;const [y,m,d]=String(c).slice(0,10).split('-').map(Number);return d/new Date(y,m,0).getDate();}
 const fT=v=>isPC()?fm(v):(v/1e6).toLocaleString('es-PE',{minimumFractionDigits:1,maximumFractionDigits:1});
 function semSpan(p){const s=el('span','sem '+semC(p),fp(p));return s;}

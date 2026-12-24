@@ -1,7 +1,8 @@
-"""Actualiza la ejecución del tablero IPD con los Datos Abiertos del MEF (Consulta Amigable, gasto diario).
+"""Actualiza la ejecución del tablero IPD con los Datos Abiertos del MEF (gasto diario) o con un ReporteGasto del SIAF.
 
 Uso (lo ejecuta GitHub Actions; también funciona en una PC):
   TABLERO_CLAVE=... python scripts/actualizar_mef.py --csv gasto_ipd.csv --corte 2026-12-21
+  TABLERO_CLAVE=... python scripts/actualizar_mef.py --rg ReporteGasto.xls --corte 2026-12-24
 
 - Lee datos/datos.bin (cifrado), lo descifra con la clave (variable de entorno TABLERO_CLAVE).
 - Toma del CSV solo la UE 001 IPD (SEC_EJEC 994) y actualiza por registro: PIM, certificado, compromiso
@@ -76,6 +77,46 @@ def agregar(d):
               'FUENTE_FINANCIAMIENTO_NOMBRE', 'GENERICA', 'GENERICA_NOMBRE', 'SUBGENERICA_DET_NOMBRE', 'ESPECIFICA_NOMBRE', 'ESPECIFICA_DET_NOMBRE']:
         out[c] = first[c]
     return out
+
+
+# ------------------------------------------------------------------ lectura del ReporteGasto SIAF
+def leer_rg(path):
+    """ReporteGasto del SIAF (hoja SheetGasto): una fila por registro con devengado por mes. Devuelve lo mismo que agregar()."""
+    try:
+        d = pd.read_excel(path, dtype=str)
+    except Exception:
+        d = pd.read_html(path, header=0)[0].astype(str)   # algunas descargas del SIAF son HTML con extensión .xls
+    d.columns = [str(c).strip().lower() for c in d.columns]
+    falta = [c for c in ['ano_eje', 'pliego', 'sec_ejec', 'sec_func', 'rubro', 'generica', 'especifica_det', 'producto_proyecto',
+                         'mto_pim', 'mto_certificado', 'mto_compro_anual', 'mto_devenga_12'] if c not in d.columns]
+    if falta: sys.exit('El archivo no tiene el formato del ReporteGasto (faltan columnas: ' + ', '.join(falta) + ').')
+    num = lambda c: pd.to_numeric(d[c], errors='coerce').fillna(0.0)
+    d = d[(num('sec_ejec') == 994) & d.pliego.str.strip().str.startswith('342')]
+    if not len(d): sys.exit('El archivo no tiene filas del Pliego 342 · UE 001 IPD (sec_ejec 994).')
+    anios = set(num('ano_eje').astype(int))
+    cod = lambda c: d[c].fillna('').str.split('.').str[0].str.strip()
+    nom = lambda c: d[c].fillna('').str.split('.', n=1).str[1].fillna('').str.strip()
+    ci = lambda c: pd.to_numeric(cod(c), errors='coerce').fillna(0).astype(int).astype(str)
+    g = pd.DataFrame(index=d.index)
+    g['SEC_FUNC'] = num('sec_func').astype(int)
+    g['RUBRO'] = cod('rubro').str.zfill(2)
+    g['clasif'] = '2.' + ci('generica') + '.' + ci('subgenerica') + '.' + ci('subgenerica_det') + '.' + ci('especifica') + '.' + ci('especifica_det')
+    g['PRODK'] = ci('producto_proyecto')
+    g['MONTO_PIA'] = num('mto_pia'); g['MONTO_PIM'] = num('mto_pim'); g['MONTO_CERTIFICADO'] = num('mto_certificado')
+    g['MONTO_COMPROMETIDO_ANUAL'] = num('mto_compro_anual')
+    g['MONTO_COMPROMETIDO'] = sum(num(f'mto_at_comp_{m:02d}') for m in range(1, 13) if f'mto_at_comp_{m:02d}' in d.columns)
+    for m in range(1, 13): g[f'dev{m:02d}'] = num(f'mto_devenga_{m:02d}') if f'mto_devenga_{m:02d}' in d.columns else 0.0
+    g['PROGRAMA_PPTO'] = pd.to_numeric(cod('programa_pptal'), errors='coerce').fillna(0).astype(int)
+    g['PRODUCTO_PROYECTO_NOMBRE'] = nom('producto_proyecto'); g['ACTIVIDAD_ACCION_OBRA_NOMBRE'] = nom('activ_obra_accinv')
+    g['META'] = num('meta').astype(int); g['FINALIDAD'] = cod('finalidad'); g['META_NOMBRE'] = nom('finalidad')
+    g['FUENTE_FINANCIAMIENTO_NOMBRE'] = nom('fuente_financ'); g['GENERICA'] = ci('generica'); g['GENERICA_NOMBRE'] = nom('generica')
+    g['SUBGENERICA_DET_NOMBRE'] = nom('subgenerica_det'); g['ESPECIFICA_NOMBRE'] = nom('especifica'); g['ESPECIFICA_DET_NOMBRE'] = nom('especifica_det')
+    g['K'] = list(zip(g.SEC_FUNC, g.RUBRO, g.clasif, g.PRODK))
+    S = ['MONTO_PIA', 'MONTO_PIM', 'MONTO_CERTIFICADO', 'MONTO_COMPROMETIDO_ANUAL', 'MONTO_COMPROMETIDO'] + [f'dev{m:02d}' for m in range(1, 13)]
+    out = g.groupby('K')[S].sum()
+    first = g.groupby('K').first()
+    for c in [c for c in g.columns if c not in S + ['K']]: out[c] = first[c]
+    return out, len(d), anios
 
 
 def segmento(devs, M, cert):
@@ -169,7 +210,7 @@ def enlazar_2027(p27, proy):
 
 
 # ------------------------------------------------------------------ Excel mensualizado
-def actualizar_excel(b64, ag, proy, corte_dmy, M, F):
+def actualizar_excel(b64, ag, proy, corte_dmy, M, F, siaf=False):
     import openpyxl
     from openpyxl.utils import get_column_letter as L, column_index_from_string as CI
     from openpyxl.formatting.formatting import ConditionalFormattingList
@@ -218,9 +259,11 @@ def actualizar_excel(b64, ag, proy, corte_dmy, M, F):
         for sq, rl in rules:
             for rule in rl: ws.conditional_formatting.add(sq.replace(str(last0), str(last)), rule)
     ws['A2'] = re.sub(r'Corte \d{2}/\d{2}/\d{4}', f'Corte {corte_dmy}', str(ws['A2'].value))
-    ws['A2'] = re.sub(r'ReporteGasto SIAF al \d{2}/\d{2}', f'Datos Abiertos MEF (gasto diario) al {corte_dmy[:5]}', ws['A2'].value)
+    corta = f'ReporteGasto SIAF al {corte_dmy[:5]}' if siaf else f'Datos Abiertos MEF (gasto diario) al {corte_dmy[:5]}'
+    larga = f'ReporteGasto SIAF al {corte_dmy}' if siaf else f'Datos Abiertos MEF – gasto diario al {corte_dmy}'
+    ws['A2'] = re.sub(r'(ReporteGasto SIAF|Datos Abiertos MEF \(gasto diario\)) al \d{2}/\d{2}', corta, str(ws['A2'].value))
     n = wb['Notas']; n['B2'] = corte_dmy
-    n['B3'] = re.sub(r'ReporteGasto SIAF al \d{2}/\d{2}/\d{4}', f'Datos Abiertos MEF – gasto diario al {corte_dmy}', str(n['B3'].value))
+    n['B3'] = re.sub(r'(ReporteGasto SIAF|Datos Abiertos MEF – gasto diario) al \d{2}/\d{2}/\d{4}', larga, str(n['B3'].value))
     n['B5'] = (M - 1 + F) / 12
     wb.calculation.fullCalcOnLoad = True
     bio = io.BytesIO(); wb.save(bio)
@@ -229,7 +272,8 @@ def actualizar_excel(b64, ag, proy, corte_dmy, M, F):
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser()
-    a.add_argument('--csv', required=True); a.add_argument('--corte', required=True, help='AAAA-MM-DD')
+    a.add_argument('--csv', help='gasto diario de Datos Abiertos MEF'); a.add_argument('--rg', help='ReporteGasto del SIAF (.xls/.xlsx)')
+    a.add_argument('--corte', required=True, help='AAAA-MM-DD')
     a.add_argument('--bin', default=os.path.join(os.path.dirname(__file__), '..', 'datos', 'datos.bin'))
     a.add_argument('--anio', type=int, default=2026)
     a.add_argument('--mef-publicado', default='', help='fecha y hora de publicación del archivo del MEF')
@@ -239,17 +283,25 @@ if __name__ == '__main__':
     corte = pd.Timestamp(x.corte)
     if corte.year != x.anio: sys.exit(f'Corte {x.corte} fuera del año {x.anio}: no se actualiza.')
     M = corte.month; F = corte.day / corte.days_in_month
-    d = leer_csv(x.csv); ag = agregar(d)
+    if bool(x.csv) == bool(x.rg): sys.exit('Indique --csv (MEF) o --rg (ReporteGasto), uno de los dos.')
     T = lambda s: round(s / 1e6, 2)
-    print(f'CSV MEF: {len(d)} filas IPD · PIM {T(ag.MONTO_PIM.sum())} · cert {T(ag.MONTO_CERTIFICADO.sum())} · '
+    if x.rg:
+        ag, nfil, anios = leer_rg(x.rg)
+        if anios != {x.anio}: sys.exit(f'El ReporteGasto es del año {sorted(anios)}, no de {x.anio}.')
+        fuente = 'SIAF'
+    else:
+        d = leer_csv(x.csv); ag = agregar(d); nfil = len(d); fuente = 'MEF'
+    print(f'{"ReporteGasto SIAF" if x.rg else "CSV MEF"}: {nfil} filas IPD · PIM {T(ag.MONTO_PIM.sum())} · cert {T(ag.MONTO_CERTIFICADO.sum())} · '
           f'comp {T(ag.MONTO_COMPROMETIDO_ANUAL.sum())} · dev {T(ag[[f"dev{m:02d}" for m in range(1, 13)]].sum().sum())} (millones)')
     # control: el corte no puede retroceder ni el devengado bajar
     dev_prev = sum(float(r['dev_fecha']) for r in p['proy']); dev_new = float(ag[[f'dev{m:02d}' for m in range(1, M + 1)]].sum().sum())
-    if pd.Timestamp(p['corte']) > corte: sys.exit(f'El corte publicado ({p["corte"]}) es posterior a {x.corte}: no se actualiza.')
-    if dev_new < dev_prev * 0.98: sys.exit(f'El devengado del CSV ({T(dev_new)}) es menor que el publicado ({T(dev_prev)}): revisar antes de actualizar.')
+    if pd.Timestamp(p['corte']) > corte:
+        # caso normal cuando ya se subió un ReporteGasto más reciente que el archivo del MEF: no es un error
+        print(f'El tablero ya tiene datos al {p["corte"]} ({p.get("fuente", "MEF")}), más recientes que {x.corte}: no se actualiza.'); sys.exit(0)
+    if dev_new < dev_prev * 0.98: sys.exit(f'El devengado del archivo ({T(dev_new)}) es menor que el publicado ({T(dev_prev)}): revisar antes de actualizar.')
     proy, nn, sd = actualizar_registros(p['proy'], ag, x.corte, M)
-    b64, nx = actualizar_excel(p['excel']['b64'], ag, proy, corte.strftime('%d/%m/%Y'), M, F)
-    p.update(corte=x.corte, proy=proy); p['excel']['b64'] = b64
+    b64, nx = actualizar_excel(p['excel']['b64'], ag, proy, corte.strftime('%d/%m/%Y'), M, F, siaf=bool(x.rg))
+    p.update(corte=x.corte, proy=proy, fuente=fuente); p['excel']['b64'] = b64
     from datetime import datetime
     from zoneinfo import ZoneInfo
     p['actualizado'] = datetime.now(ZoneInfo('America/Lima')).strftime('%Y-%m-%dT%H:%M')
@@ -260,7 +312,7 @@ if __name__ == '__main__':
     print(f'Enlace 2026-2027: {len(p["p2027"])} líneas ({n27} nuevas solo 2026)')
     open(x.bin, 'wb').write(cifrar(p, clave))
     s = lambda k: T(sum(float(r[k]) for r in proy))
-    print(f'OK corte {x.corte}: {len(proy)} registros ({nn} nuevos, {sd} sin fila en el CSV) · PIM {s("pim")} · cert {s("cert")} · '
+    print(f'OK corte {x.corte} ({fuente}): {len(proy)} registros ({nn} nuevos, {sd} sin fila en el archivo) · PIM {s("pim")} · cert {s("cert")} · '
           f'comp {s("comp")} · dev {s("dev_fecha")} · estimada {s("anual_base")} · programada {s("anual_prog")} · Excel +{nx} filas')
     with open(os.path.join(os.path.dirname(x.bin), 'historial.csv'), 'a') as h:
         h.write(f'{x.corte},{len(proy)},{s("pim")},{s("cert")},{s("comp")},{s("dev_fecha")}\n')
