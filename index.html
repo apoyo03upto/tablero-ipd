@@ -51,7 +51,7 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
 <dialog id="rgDlg" aria-labelledby="rgTit">
   <div class="rg-top"><h2 id="rgTit">Actualizar con un ReporteGasto</h2><p>Para tener la ejecución del momento, sin esperar al MEF.</p></div>
   <ol>
-    <li>Descarga del SIAF el <b>ReporteGasto</b> del Pliego 342, año 2026, como siempre (archivo .xls).</li>
+    <li>Descarga del SIAF el <b>ReporteGasto</b> del Pliego 342 del año que quieras actualizar, como siempre (archivo .xls).</li>
     <li>Pulsa <b>Ir a subir el archivo</b>. Se abre GitHub en la carpeta <i>entrada</i> (con la cuenta apoyo03upto). Arrastra el archivo y pulsa el botón verde <b>Commit changes</b>.</li>
     <li>Vuelve aquí y pulsa <b>Comprobar</b>. En 1 o 2 minutos el tablero toma los datos nuevos.</li>
   </ol>
@@ -68,12 +68,19 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
 /* Sustituto del motor de tableros de Claude para la versión web */
 (function(){const ds={proy:{status:'loading'},p2027:{status:'loading'}};let p={};const cbs=[];
   const fire=()=>{for(const f of cbs){try{f();}catch(e){console.error(e);}}};
-  window.dash={data:n=>ds[n]||{status:'loading'},onData:f=>{cbs.push(f);},params:()=>({...p}),
+  window.dash={data:n=>{if(n==='proy'&&window.IPD_D){const b=ipdBlk();return{status:'ok',data:b.proy};}return ds[n]||{status:'loading'};},onData:f=>{cbs.push(f);},params:()=>({...p}),
     setParams:o=>{for(const k in o){const v=o[k];if(v==null||v==='')delete p[k];else p[k]=v;}fire();},
     resetParams:()=>{p={};fire();},refresh:fire,
     setLink:id=>{try{history.replaceState(null,'','#'+id);}catch(e){}},
-    _load:D=>{window.IPD_META={act:D.actualizado||'',mef:D.mef_publicado||'',fuente:D.fuente||'MEF'};ds.proy={status:'ok',data:D.proy};ds.p2027={status:'ok',data:D.p2027};fire();}};
+    _load:D=>{window.IPD_D=D;ds.p2027={status:'ok',data:D.p2027};fire();}};
 })();
+/* Años: el año activo (D) y los años guardados (D.hist). Antes del cambio de año, "2027" muestra el PIA 2027 frente a 2026. */
+const ACT=()=>Number((window.IPD_D&&IPD_D.anio)||2026);
+const YEARS=()=>{const D=window.IPD_D||{};const ys=[ACT(),...Object.keys(D.hist||{}).map(Number)];if(ACT()===2026)ys.push(2027);return[...new Set(ys)].sort();};
+function ipdBlk(){const D=window.IPD_D;const y=window.IPD_ANIO?window.IPD_ANIO():String(ACT());const b=(D.hist&&D.hist[y])?D.hist[y]:D;
+  window.IPD_META={act:b.actualizado||'',mef:b.mef_publicado||'',fuente:b.fuente||'MEF',hist:b!==D};return b;}
+function ipdXls(D){const put=b=>{if(b&&b.proy&&b.proy[0]&&b.excel)b.proy[0].xls_url=URL.createObjectURL(new Blob([JSON.stringify(b.excel)],{type:'application/json'}));};
+  put(D);for(const k in (D.hist||{}))put(D.hist[k]);}
 let IPD_K=null;
 async function ipdUnlock(pw){const r=await fetch('datos/datos.bin?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('datos');const u=new Uint8Array(await r.arrayBuffer());
   if(String.fromCharCode(...u.slice(0,4))!=='IPD1')throw new Error('formato');const it=new DataView(u.buffer).getUint32(4);
@@ -82,8 +89,7 @@ async function ipdUnlock(pw){const r=await fetch('datos/datos.bin?t='+Date.now()
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
   let pt;try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);}catch(e){const x=new Error('clave');x.code='clave';throw x;}
   const txt=await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return JSON.parse(txt);}
-async function ipdStart(pw,rem){const D=await ipdUnlock(pw);IPD_K=pw;
-  const xu=URL.createObjectURL(new Blob([JSON.stringify(D.excel)],{type:'application/json'}));if(D.proy[0])D.proy[0].xls_url=xu;
+async function ipdStart(pw,rem){const D=await ipdUnlock(pw);IPD_K=pw;ipdXls(D);
   try{if(rem)sessionStorage.setItem('ipd-k',pw);}catch(e){}
   document.getElementById('login').hidden=true;document.getElementById('dash-root').hidden=false;
   const o=document.createElement('button');o.className='lg-out';o.textContent='Cerrar sesión';o.onclick=()=>{try{sessionStorage.removeItem('ipd-k');}catch(e){}location.reload();};document.body.append(o);
@@ -95,7 +101,7 @@ async function ipdStart(pw,rem){const D=await ipdUnlock(pw);IPD_K=pw;
   g('rgCerrar').addEventListener('click',()=>{if(dlg.close)dlg.close();else dlg.removeAttribute('open');});
   g('rgChk').addEventListener('click',async()=>{const b=g('rgChk');b.disabled=true;est.textContent='Comprobando…';
     try{const D=await ipdUnlock(IPD_K);const prev=(window.IPD_META||{}).act||'';
-      if(D.actualizado&&D.actualizado!==prev){const xu=URL.createObjectURL(new Blob([JSON.stringify(D.excel)],{type:'application/json'}));if(D.proy[0])D.proy[0].xls_url=xu;
+      const prevD=window.IPD_D||{};if(D.actualizado!==prevD.actualizado||JSON.stringify(Object.keys(D.hist||{}))!==JSON.stringify(Object.keys(prevD.hist||{}))||(D.hist&&prevD.hist&&Object.keys(D.hist).some(k=>(D.hist[k]||{}).actualizado!==(prevD.hist[k]||{}).actualizado))){ipdXls(D);
         dash._load(D);est.textContent=`Listo: el tablero ya muestra los datos actualizados el ${ff(D.actualizado)}.`;}
       else est.textContent=`Todavía no hay datos nuevos (los actuales son del ${ff(prev)}). Si ya subiste el archivo, espera un minuto y vuelve a comprobar.`;}
     catch(e){est.textContent='No se pudo comprobar. Recarga la página e ingresa la clave.';}
@@ -442,7 +448,7 @@ document.getElementById('lgForm').addEventListener('submit',async ev=>{ev.preven
     <div class="row">
       <h1>Presupuesto IPD<small id="corte" data-source="proy">Actualizado: —</small></h1>
       <button id="subirRG" class="ipd-anio ipd-xls" title="Actualizar ahora con un ReporteGasto del SIAF">⬆ Actualizar</button>
-      <button id="xlsMens" class="ipd-anio ipd-xls" title="Descargar el Excel mensualizado 2026 (detalle por registro)">⬇ Excel</button>
+      <button id="xlsMens" class="ipd-anio ipd-xls" title="Descargar el Excel mensualizado del año que se ve (detalle por registro)">⬇ Excel</button>
       <select id="vistaSel" class="ipd-anio ipd-vista" aria-label="Vista"><option value="ejec">Vista ejecutiva</option><option value="oper">Vista operativa</option><option value="org">Vista órganos</option></select>
       <select id="anioSel" class="ipd-anio" aria-label="Año"><option value="2026">2026</option><option value="2027">2027</option></select>
       <button class="ipd-esc" id="escBtn" aria-label="Cambiar escenario"><span id="escTxt">Base</span><span class="dots"><i></i><i></i></span></button>
@@ -654,7 +660,7 @@ document.getElementById('lgForm').addEventListener('submit',async ev=>{ev.preven
       <div id="ogMes"></div>
     </div>
     <div class="ipd-card" id="og-prog">
-      <h2><b class="nro">3</b>Programación al cierre <span>según la Programación 2026</span></h2>
+      <h2><b class="nro">3</b>Programación al cierre <span class="progl">según la programación del año</span></h2>
       <div id="ogProg"></div>
     </div>
     <div class="ipd-card" id="og-pend">
@@ -698,15 +704,17 @@ const shortL=(k,v)=>selOf(v).map(x=>short(k,x)).join(' + ');
 const short=(k,v)=>k==='tipo_ej'?v.replace(/^GG:\s*/,''):k==='gen'?v.replace('Personal y obligaciones sociales','Personal y oblig. sociales').replace('Donaciones y transferencias','Donac. y transferencias'):k==='rubro'?v.replace('Recursos Directamente Recaudados','Rec. Directamente Recaudados'):v;
 
 /* La ejecución programada no puede superar el PIM: se recorta lo que falta programar (nunca lo ya devengado). */
-function topeProg(r){['pg10','pg11','pg12','pgm10','dcur','dev_fecha','pim'].forEach(k=>r[k]=Number(r[k])||0);
+function topeProg(r){['pg10','pg11','pg12','pgm10','dcur','dev_fecha','pim'].forEach(k=>r[k]=Number(r[k])||0);if(Array.isArray(r.pgv))return r;
   const es=r.dev_fecha-r.dcur,cap=Math.max(r.dcur,r.pim-es),t=r.pg10+r.pg11+r.pg12;
   if(t>cap+0.5){const a=Math.max(r.dcur,Math.min(r.pg10,cap)),rest=cap-a,w=r.pg11+r.pg12;r.pg10=a;r.pg11=w>0?rest*r.pg11/w:0;r.pg12=w>0?rest*r.pg12/w:0;
     r.ivt_prog=cap;r.anual_prog=es+cap;r.saldo_prog=r.pim-r.anual_prog;}return r;}
-function q4(r,e){if(e==='base')return[r.p10,r.p11,r.p12];if(e==='prog')return[r.pg10,r.pg11,r.pg12];const t=r['ivt_'+e],b=r.ivt_base;if(!(t>0))return[0,0,0];
+function q4(r,e){if(Array.isArray(r.pe)){const b=r.pe,sb=r.ivt_base;if(e==='base')return b;if(e==='prog')return r.pgv||b;const t=r['ivt_'+e];if(!(t>0))return b.map(()=>0);if(!(sb>0))return b.map((v,i)=>i?0:t);
+    const f0=Math.min(Math.max(r.dcur,b[0]*t/sb),t),rest=t-f0,w=sb-b[0];return b.map((v,i)=>i?(w>0?rest*v/w:rest/(b.length-1)):f0);}
+  if(e==='base')return[r.p10,r.p11,r.p12];if(e==='prog')return[r.pg10,r.pg11,r.pg12];const t=r['ivt_'+e],b=r.ivt_base;if(!(t>0))return[0,0,0];
   let oct=b>0?Math.max(r.dcur,r.p10*t/b):Math.max(r.dcur,0);oct=Math.min(oct,t);const rest=t-oct,w=r.p11+r.p12,nov=w>0?rest*r.p11/w:rest/2;return[oct,nov,rest-nov];}
 function agg(rows,e){const a={comp_mes:0,prog:0,sinprog:0,nexc:0,n:rows.length,pim:0,cert:0,comp:0,dev_fecha:0,cur_real:0,m:new Array(12).fill(0),ivt:0,ivt_c:0,ivt_o:0,anual:0,exceso:0,noejec:0,alert:0};
   for(const r of rows){a.pim+=r.pim;a.cert+=r.cert;a.comp+=r.comp;a.comp_mes+=r.comp_mes||0;a.prog+=r.prog?1:0;if(!r.prog)a.sinprog+=r.pim-r.dev_fecha;a.dev_fecha+=r.dev_fecha;a.cur_real+=r.dcur;for(let m=1;m<=CI();m++)a.m[m-1]+=r[dk(m)];
-    const q=q4(r,e);for(let j=0;j<3&&CI()+j<12;j++)a.m[CI()+j]+=q[j];a.ivt+=r['ivt_'+e];a.ivt_c+=r.ivt_cons;a.ivt_o+=r.ivt_opt;
+    const q=q4(r,e);for(let j=0;j<q.length&&CI()+j<12;j++)a.m[CI()+j]+=q[j];a.ivt+=r['ivt_'+e];a.ivt_c+=r.ivt_cons;a.ivt_o+=r.ivt_opt;
     const an=r['anual_'+e];a.anual+=an;if(an>r.pim+1){a.exceso+=an-r.pim;a.nexc++;}else if(an<r.pim)a.noejec+=r.pim-an;if(r.alertas!=='Sin alerta')a.alert++;}
   a.pct=a.pim>0?a.anual/a.pim:NaN;a.pct_fecha=a.pim>0?a.dev_fecha/a.pim:NaN;a.saldo_fecha=a.pim-a.dev_fecha;a.neto=a.pim-a.anual;a.por_cert=a.pim-a.cert;a.pct_cert=a.pim>0?a.cert/a.pim:NaN;return a;}
 function match(r,p,skip){for(const k of FILTERS.concat(['alerta'])){if(k===skip)continue;const v=p[k];if(v==null||v==='')continue;
@@ -728,7 +736,7 @@ $('#vistaSel').addEventListener('change',ev=>{const v=ev.target.value;dash.setPa
 $('#ogUo').addEventListener('change',ev=>{dash.setParams({ouo:ev.target.value,oun:null});dash.setLink('organos-'+slug(ev.target.value));});
 $('#ogUn').addEventListener('change',ev=>dash.setParams({oun:ev.target.value||null}));
 $('#ogOic').addEventListener('click',orgOIC);
-$('#anioSel').addEventListener('change',e=>{const v=e.target.value;if(v==='2027'&&VISTA()!=='oper'){$('#vistaSel').value='oper';dash.setParams({anio:v,vista:'oper'});dash.setLink(st.tab);}else dash.setParams({anio:v});});
+$('#anioSel').addEventListener('change',e=>{const v=e.target.value;if(ACT()===2026&&v==='2027'&&VISTA()!=='oper'){$('#vistaSel').value='oper';dash.setParams({anio:v,vista:'oper'});dash.setLink(st.tab);}else dash.setParams({anio:v});});
 document.querySelectorAll('#rgSw27 button').forEach(b=>b.addEventListener('click',ev=>{ev.stopPropagation();st.rg27=b.dataset.k;render();}));
 $('#q27').addEventListener('input',e=>{st.q27=e.target.value;st.r27=60;render();});
 $('#rMore27').addEventListener('click',()=>{st.r27=(st.r27||60)+60;render();});
@@ -756,9 +764,9 @@ function applyMode(){const m=modePref==='auto'?autoMode():modePref;const ch=ROOT
 const isPC=()=>ROOT.dataset.mode==='pc';
 applyMode();
 $('#modeBtn').addEventListener('click',()=>{modePref={auto:'movil',movil:'pc',pc:'auto'}[modePref];try{localStorage.setItem('ipd-modo',modePref);}catch(e){}applyMode();render();});
-function render(){applyMode();if(!ALL.length)return;const p=P(),e=esc();
+function render(){applyMode();if(!ALL.length)return;anioOpts();const p=P(),e=esc();
   {const V=VISTA();ROOT.dataset.vista=V;$('#vistaSel').value=V;const nav=document.querySelector('.ipd-tabs');
-   if(V!=='oper'){nav.hidden=true;['#escBtn','#ftoggle','#filtros'].forEach(s=>$(s).hidden=true);$('#anioSel').hidden=false;$('#anioSel').value='2026';
+   if(V!=='oper'){nav.hidden=true;['#escBtn','#ftoggle','#filtros'].forEach(s=>$(s).hidden=true);$('#anioSel').hidden=false;$('#anioSel').value=Y27()?String(ACT()):ANIO();
      document.querySelectorAll('.ipd-page').forEach(s=>s.classList.toggle('on',s.id===(V==='ejec'?'ejec':'org')));
      $('#corte').textContent=`${hdrFecha()} · Pliego 342 · ${V==='ejec'?'Vista ejecutiva':'Vista órganos'}`;
      if(V==='ejec')drawEjec();else drawOrg();return;}
@@ -809,6 +817,7 @@ function semC(p){const sc=stdCorte();if(!isFinite(p)||!isFinite(sc))return '';re
 const SEMCOL={v:'#3f7d0f',a:'#9a6b00',r:'#CB2F1D','':'var(--color-fg)'};
 function hdrFecha(){const f=x=>{const [y,m,d]=String(x).slice(0,10).split('-');return `${d}/${m}/${y}`;};const c=ALL[0]&&ALL[0].corte;if(!c)return '';const M=window.IPD_META||{};
   if(!M.act)return `Actualizado al ${f(c)}`;const h=String(M.act).slice(11,16);
+  if(M.hist)return `Año ${YR()} (cerrado) · datos al ${f(c)} · última actualización el ${f(M.act)} a las ${h}`;
   if(M.fuente==='SIAF')return `Datos del SIAF (ReporteGasto) al ${f(M.act)} a las ${h}`;
   return `Datos al cierre del ${f(c)} · actualizado el ${f(M.act)} a las ${h}`;}
 function mesFrac(){const c=ALL[0]&&ALL[0].corte;if(!c)return NaN;const [y,m,d]=String(c).slice(0,10).split('-').map(Number);return d/new Date(y,m,0).getDate();}
@@ -865,8 +874,17 @@ function drawCadena(A){const box=$('#cadena');box.replaceChildren();
 
 /* ================= AÑO 2026 / 2027 ================= */
 let ALL27=[];
-const ANIO=()=>{const a=String(P().anio||'');if(a==='2026'||a==='2027')return a;return String(Math.min(2027,Math.max(2026,new Date().getFullYear())));};
-const Y27=()=>ANIO()==='2027';
+const ANIO=()=>{const ys=YEARS(),a=Number(P().anio);if(ys.includes(a))return String(a);const now=new Date().getFullYear();return String(ys.includes(now)?now:ACT());};
+window.IPD_ANIO=ANIO;
+const Y27=()=>ACT()===2026&&ANIO()==='2027';   /* vista "PIA 2027 frente a 2026": solo antes de que llegue la ejecución 2027 */
+const YR=()=>String((ALL[0]&&ALL[0].corte)||ACT()).slice(0,4);
+const PROGL=()=>YR()==='2026'?'Programación 2026':`Programación ${YR()} (ritmo mensual ${Number(YR())-1})`;
+/* registros 2026 para las comparaciones con el PIA 2027 y la pestaña Juegos, aunque el tablero ya esté en otro año */
+let _a26=null,_a26k=null;
+function A26(){const D=window.IPD_D||{};if(ACT()===2026)return ALL;const h=D.hist&&D.hist['2026'];if(!h)return[];
+  if(_a26k!==h){_a26k=h;_a26=h.proy.map(r=>{const o={...r};for(const k in o)if(typeof o[k]==='string'&&/^(id|pim|cert|comp|d\d\d|dcur|dev_fecha|p1\d|ivt_\w+|anual_\w+|saldo_\w+)$/.test(k))o[k]=Number(o[k]);o.tp=String(o.tipo_pp||'').startsWith('2')?'Proyectos':'Productos / actividades';return topeProg(o);});}return _a26;}
+function anioOpts(){const sel=$('#anioSel');const ys=YEARS().map(String);if(sel.dataset.ys===ys.join())return;sel.dataset.ys=ys.join();
+  sel.replaceChildren(...ys.map(y=>{const o=document.createElement('option');o.value=y;o.textContent=(ACT()===2026&&y==='2027')?'2027 · PIA':y;return o;}));}
 const F27=['tp','tipo','rubro','gen','tipo_ej','uo','unidad','habil','tipo_pp','actividad'];
 const match27=(r,p,skips)=>{for(const k of F27){if(skips&&skips.includes(k))continue;const v=p[k];if(v!=null&&v!==''&&!inSel(v,r[k]))return false;}return true;};
 const rows27=(p,skips)=>ALL27.filter(r=>match27(r,p,skips));
@@ -886,7 +904,7 @@ function dt27(box,rows,k1,k2,o){box.replaceChildren();const p=P(),pc=isPC();ftag
   if(items.length>1)body.append(line('Total',a27(rows),'t'));tb.append(body);wrap.append(tb);box.append(wrap);
   if(!pc)box.append(el('div','ipd-note','S/ millones · Var.: PIA 2027 − PIM 2026'));}
 const EV={'0448731':'XX Juegos Panamericanos','0472251':'VIII Juegos Parapanamericanos','0038912':'Transferencia financiera (org. internacionales)'};
-function drawJuegos(box){box.replaceChildren();const j26=ALL.filter(r=>r.tipo==='Juegos Lima 2027'),j27=ALL27.filter(r=>r.tipo==='Juegos Lima 2027'&&r.origen!=='2026');
+function drawJuegos(box){box.replaceChildren();const j26=A26().filter(r=>r.tipo==='Juegos Lima 2027'),j27=ALL27.filter(r=>r.tipo==='Juegos Lima 2027'&&r.origen!=='2026');
   const ev=r=>EV[r.fin]||'Gestión y soporte (otras metas)';const G=new Map();const add=(k,f,v)=>{const g=G.get(k)||{pim:0,dev:0,p27:0};g[f]+=v;G.set(k,g);};
   j26.forEach(r=>{add(ev(r),'pim',r.pim);add(ev(r),'dev',r.dev_fecha);});j27.forEach(r=>add(ev(r),'p27',r.ppto));
   const it=[...G].map(([k,g])=>({k,...g,tot:g.pim+g.p27})).sort((a,b)=>b.tot-a.tot);const T=it.reduce((s,g)=>({pim:s.pim+g.pim,dev:s.dev+g.dev,p27:s.p27+g.p27,tot:s.tot+g.tot}),{pim:0,dev:0,p27:0,tot:0});
@@ -902,9 +920,9 @@ function leg(box,items){const d=el('div','ipd-leg');items.forEach(([l,c])=>{cons
 function jgTable(box,H,rows,total){box.replaceChildren();const w=el('div','ipd-tbl dt');const tb=el('table');const th=el('thead');const hr=el('tr');H.forEach((h,i)=>hr.append(el('th',i?'n':null,h)));th.append(hr);tb.append(th);
   const body=el('tbody');rows.concat(total?[total]:[]).forEach((r,ri)=>{const tr=el('tr',total&&ri===rows.length?'t':'g');r.forEach((c,i)=>{const td=el('td',i?'n':'nm');if(c instanceof Node)td.append(c);else td.textContent=c;tr.append(td);});body.append(tr);});
   tb.append(body);w.append(tb);box.append(w);if(!isPC())box.append(el('div','ipd-note','S/ millones'));}
-function drawJuegosTab(){const c=String(ALL[0].corte||'').slice(0,10).split('-');$('#jgCorte').textContent=`2026 al ${c[2]}/${c[1]}/${c[0]}`;
+function drawJuegosTab(){const c=String((A26()[0]||ALL[0]).corte||'').slice(0,10).split('-');$('#jgCorte').textContent=`2026 al ${c[2]}/${c[1]}/${c[0]}`;
   drawJuegos($('#jgMain'));
-  const j26=ALL.filter(r=>r.tipo==='Juegos Lima 2027'),j27=ALL27.filter(r=>r.tipo==='Juegos Lima 2027'&&r.origen!=='2026');
+  const j26=A26().filter(r=>r.tipo==='Juegos Lima 2027'),j27=ALL27.filter(r=>r.tipo==='Juegos Lima 2027'&&r.origen!=='2026');
   const G=new Map();const g=k=>{if(!G.has(k))G.set(k,{pim:0,dev:0,p27:0});return G.get(k);};
   j26.forEach(r=>{const x=g(r.gen);x.pim+=r.pim;x.dev+=r.dev_fecha;});j27.forEach(r=>{g(r.gen).p27+=r.ppto;});
   const T={pim:0,dev:0,p27:0};const rows=[...G].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,x])=>{T.pim+=x.pim;T.dev+=x.dev;T.p27+=x.p27;return [short('gen',k),fT(x.pim),fT(x.dev),semSpan(x.pim>0?x.dev/x.pim:NaN),fT(x.p27),fT(x.pim+x.p27)];});
@@ -970,7 +988,7 @@ function ring(svg,p){const g=d3.select(svg);g.selectAll('*').remove();const sc=s
   g.append('text').attr('x',60).attr('y',79).attr('text-anchor','middle').attr('font-size',9).attr('fill','var(--color-fg-muted)').text('devengado / PIM');}
 function kpis(box,items){box.replaceChildren();box.classList.add('ej-k');items.forEach(([l,v,s,cls])=>{const d=el('div','ek'+(cls?' '+cls:''));d.append(el('em',null,l));const b=el('b');if(v instanceof Node)b.append(v);else b.textContent=v;d.append(b);if(s){const x=el('span');if(s instanceof Node)x.append(s);else x.textContent=s;d.append(x);}box.append(d);});}
 function gapTxt(p){const sc=stdCorte();if(!isFinite(sc))return '';const g=(p-sc)*100;const s=el('b',null,`${g>=0?'+':'−'}${Math.abs(g).toFixed(1)} pp`);s.style.color=SEMCOL[semC(p)];return s;}
-function progRaw(r){const pc=r.prog?(r.pgm10||0):0,pn=r.prog?(r.pg11||0):0;const closed=r.dev_fecha-r.dcur;const an=closed+Math.max(pc,r.dcur)+pn;return{pc,pn,an};}
+function progRaw(r){if(Array.isArray(r.pgv)){const pc=r.pgm10||0,pn=r.pgv.slice(1).reduce((a,b)=>a+b,0);return{pc,pn,an:r.dev_fecha-r.dcur+Math.max(pc,r.dcur)+pn};}const pc=r.prog?(r.pgm10||0):0,pn=r.prog?(r.pg11||0):0;const closed=r.dev_fecha-r.dcur;const an=closed+Math.max(pc,r.dcur)+pn;return{pc,pn,an};}
 function miniTable(box,H,rows,opts={}){box.replaceChildren();const w=el('div','ipd-tbl dt');const tb=el('table');const th=el('thead');const hr=el('tr');H.forEach((h,i)=>hr.append(el('th',i?'n':null,h)));th.append(hr);tb.append(th);const body=el('tbody');
   rows.forEach(r=>{const tr=el('tr',r.cls||'g');r.cells.forEach((c,i)=>{const td=el('td',i?'n':'nm');if(c instanceof Node)td.append(c);else td.textContent=c;tr.append(td);});if(r.click){tr.style.cursor='pointer';tr.addEventListener('click',r.click);}if(r.title)tr.title=r.title;body.append(tr);});
   tb.append(body);w.append(tb);box.append(w);if(!isPC()&&opts.note!==false)box.append(el('div','ipd-note','S/ millones'));}
@@ -995,7 +1013,7 @@ function drawEjec(){const rows=ALL;const B=agg(rows,'base'),G=agg(rows,'prog');c
   [['E',B.anual,'#F15A29'],['P',G.anual,'#00A79D']].forEach(([t,v,c])=>{const m=el('i');m.style.left=`calc(${pct(v)}% - 1px)`;m.style.background=c;m.title=t;bar.append(m);});rb.append(bar);
   const sc2=el('div','ej-scale');sc2.append(el('span',null,'0'),el('span',null,'PIM '+fs(B.pim)));rb.append(sc2);
   kpisInto(rb,[['Proyección estimada',fs(B.anual),`${fp(pctOf(B.anual,B.pim))} · saldo ${fs(B.pim-B.anual)}`,'na'],['Proyección programada',fs(G.anual),`${fp(pctOf(G.anual,B.pim))} · saldo ${fs(B.pim-G.anual)}`,'tq'],['Devengado a la fecha',fs(B.dev_fecha),fp(pf),'rd']]);
-  rb.append(el('p','ipd-note','Estimada: modelo técnico neutral por registro. Programada: Programación 2026 de las unidades (mes en curso: mayor entre lo programado y lo devengado).'));
+  rb.append(el('p','ipd-note',YR()==='2026'?'Estimada: modelo técnico neutral por registro. Programada: Programación 2026 de las unidades (mes en curso: mayor entre lo programado y lo devengado). Ninguna proyección supera el PIM.':`Programada: el PIM ${YR()} repartido con el ritmo mensual de ${Number(YR())-1} (en %) de la misma meta y clasificador, o de su genérica. Estimada: esa programación al ritmo de avance real del año. Ninguna proyección supera el PIM.`));
   // alertas
   const ab=$('#ejAlert');ab.replaceChildren();let old=0,nold=0,sinc=0,hab=0,nhab=0;rows.forEach(r=>{old+=r.c_b3||0;if((r.c_b3||0)>=5000)nold++;sinc+=r.c_b3n||0;hab+=r.hsc||0;if((r.hsc||0)>=5000)nhab++;});
   const sinCert=[...groupBy(rows,'uo')].map(([u,rs])=>({u,v:rs.reduce((s,r)=>s+Math.max(0,r.pim-r.cert),0)})).sort((a,b)=>b.v-a.v);
@@ -1015,10 +1033,12 @@ function drawEjec(){const rows=ALL;const B=agg(rows,'base'),G=agg(rows,'prog');c
     O.map(x=>({title:'Ver detalle de '+x.u,click:()=>{dash.setParams({vista:'org',ouo:x.u,oun:null});dash.setLink('organos-'+slug(x.u));},cells:[x.u,fT(x.b.pim),semSpan(x.b.pct_fecha),fp(pctOf(x.b.anual,x.b.pim)),fp(pctOf(x.g.anual,x.b.pim)),fT(x.b.pim-x.b.anual)]})));
   // juegos
   const j=rows.filter(r=>r.tipo==='Juegos Lima 2027'),jb=agg(j,'base');const p27=ALL27.filter(r=>r.tipo==='Juegos Lima 2027'&&r.origen!=='2026').reduce((s,r)=>s+r.ppto,0);
+  if(YR()!=='2026'){const j6=agg(A26().filter(r=>r.tipo==='Juegos Lima 2027'),'base');
+    kpis($('#ejJg'),[['PIM '+YR(),fs(jb.pim),''],['Devengado '+YR(),fs(jb.dev_fecha),semSpan(jb.pct_fecha),'rd'],['Cierre estimado '+YR(),fs(jb.anual),fp(pctOf(jb.anual,jb.pim)),'na'],['PIM 2026',fs(j6.pim),'','tq'],['Total del ciclo',fs(j6.pim+jb.pim),'PIM 2026 + PIM '+YR()]]);return;}
   kpis($('#ejJg'),[['PIM 2026',fs(jb.pim),''],['Devengado 2026',fs(jb.dev_fecha),semSpan(jb.pct_fecha),'rd'],['Cierre estimado 2026',fs(jb.anual),fp(pctOf(jb.anual,jb.pim)),'na'],['PIA 2027',p27?fs(p27):'—','','tq'],['Total del ciclo',fs(jb.pim+p27),'PIM 2026 + PIA 2027']]);}
 function kpisInto(box,items){const d=el('div','ej-k');box.append(d);kpis(d,items);}
 /* ---------- vista órganos ---------- */
-function drawOrg(){const p=P();let uos=[...new Set(ALL.map(r=>r.uo))].sort((a,b)=>a.localeCompare(b,'es'));
+function drawOrg(){const p=P();document.querySelectorAll('.progl').forEach(n=>n.textContent='según la '+PROGL());let uos=[...new Set(ALL.map(r=>r.uo))].sort((a,b)=>a.localeCompare(b,'es'));
   if(st.pendOrg){const m=uos.find(u=>slug(u)===st.pendOrg);st.pendOrg=null;if(m&&m!==p.ouo){dash.setParams({ouo:m,oun:null});return;}}
   const pim=u=>ALL.filter(r=>r.uo===u).reduce((s,r)=>s+r.pim,0);
   const uo=uos.includes(p.ouo)?p.ouo:[...uos].sort((a,b)=>pim(b)-pim(a))[0];
@@ -1036,7 +1056,7 @@ function drawOrg(){const p=P();let uos=[...new Set(ALL.map(r=>r.uo))].sort((a,b)
   kpisInto(mb,[['Devengado del mes',fs(dm),''],['Programado del mes',pc?fs(pc):'Sin programación',''],['Cumplimiento',isFinite(cum)?el('span','sem '+cls,fp(cum)):'—',`mes transcurrido ${fp(f,0)}`],['Falta para lo programado',fs(Math.max(0,pc-dm)),'']]);
   const bar=el('div','mbar');const fill=el('span');fill.style.width=(isFinite(cum)?Math.min(100,cum*100):0)+'%';fill.style.background=SEMCOL[cls]||RED;bar.append(fill);const mk=el('i');mk.style.left=`calc(${Math.min(100,f*100)}% - 1px)`;bar.append(mk);mb.append(bar);
   // programación al cierre
-  kpis($('#ogProg'),[[`Programado ${MESL[CI()].toLowerCase()}–dic`,fs(pc+pn),`${MESL[CI()].toLowerCase()}: ${fs(pc)} · ${MESL[CI()+1]?MESL[CI()+1].toLowerCase():''}: ${fs(pn)}`,'tq'],['Devengado anual programado',fs(an),`${fp(pctOf(an,A.pim))} del PIM`],['Saldo programado al cierre',fs(A.pim-an),A.pim-an>1?'PIM que no se ejecutaría según la programación':'',A.pim-an>1?'rd':'']]);
+  kpis($('#ogProg'),[[`Programado ${MESL[CI()].toLowerCase()}–dic`,fs(pc+pn),`${MESL[CI()].toLowerCase()}: ${fs(pc)} · ${MESL[CI()+1]?MESL[CI()+1].toLowerCase()+(YR()!=='2026'&&CI()<10?'–dic':''):''}: ${fs(pn)}`,'tq'],['Devengado anual programado',fs(an),`${fp(pctOf(an,A.pim))} del PIM`],['Saldo programado al cierre',fs(A.pim-an),A.pim-an>1?'PIM que no se ejecutaría según la programación':'',A.pim-an>1?'rd':'']]);
   // pendientes
   const pb=$('#ogPend');pb.replaceChildren();const old=rows.filter(r=>(r.c_b3||0)>=5000).sort((a,b)=>b.c_b3-a.c_b3),hab=rows.filter(r=>(r.hsc||0)>=5000).sort((a,b)=>b.hsc-a.hsc),anu=rows.filter(r=>(r.h60||0)<=-5000);
   const sec=(t,list,val,sub)=>{pb.append(el('div','sen-h',t));if(!list.length){pb.append(el('p','ipd-note','Sin casos.'));return;}const l=el('div','sen-l');list.slice(0,8).forEach(r=>{const d=el('div');const n=el('span',null,`${metaAbr(r.meta)} · ${String(r.clasif).split(' ')[0]}`);n.title=r.meta+' · '+r.clasif;d.append(n,el('b',null,fs(val(r))),el('em',null,sub(r)));l.append(d);});pb.append(l);if(list.length>8)pb.append(el('p','ipd-note',`y ${list.length-8} casos más (ver detalle en el Excel).`));};
@@ -1055,7 +1075,7 @@ async function orgOIC(){const btn=$('#ogOic'),msg=$('#ogMsg');const rs=st.orgRow
   const c=String(ALL[0].corte||'').slice(0,10).split('-');const corte=`${c[2]}/${c[1]}/${c[0]}`;const p=P();
   btn.disabled=true;msg.textContent='Generando reporte…';
   try{const blob=buildOIC([...rs].sort((a,b)=>a.sf-b.sf),{corte,filtro:{uo:p.ouo||'',txt:`Órgano: ${p.ouo||''}${p.oun?'  |  Unidad: '+p.oun:''}`}});
-    await DL.save({filename:`Reporte_Ejecucion_${st.orgTag}_2026_${corte.replace(/\//g,'-')}.xlsx`,data:blob});msg.textContent=`Reporte listo (${rs.length} registros).`;}
+    await DL.save({filename:`Reporte_Ejecucion_${st.orgTag}_${YR()}_${corte.replace(/\//g,'-')}.xlsx`,data:blob});msg.textContent=`Reporte listo (${rs.length} registros).`;}
   catch(e){msg.textContent=e&&e.code==='declined'?'Descarga cancelada.':'No se pudo generar el reporte.';}
   finally{btn.disabled=false;}}
 
@@ -1065,12 +1085,12 @@ function drawGeneral(rows,e,p){const A=agg(rows,e);
   drawMes(A,rows);
   if(proyOn()){$('#pEsc').textContent=`proyección ${ESCN[e].toLowerCase()}`;drawGauge(A.pct,A.pct_fecha);
     const ps=$('#pStats1');ps.replaceChildren();
-    stat(ps,'Devengado anual proyectado',fs(A.anual),e==='prog'?`ene–${MESL[CI()-1].toLowerCase()} real + ${MESL[CI()].toLowerCase()} (mayor entre lo programado y lo devengado) + ${MESL[CI()+1]?MESL[CI()+1].toLowerCase():''}–dic programado; sin programación: estimado`:`ene–${MESL[CI()-1].toLowerCase()} real + ${MESL[CI()].toLowerCase()}–dic proyectado`,'r');
-    stat(ps,`${MESL[CI()]}–dic proyectado`,fs(A.ivt),e==='prog'?'según Programación 2026':'modelo de estimación neutral','na');
+    stat(ps,'Devengado anual proyectado',fs(A.anual),e==='prog'?`${CI()?'ene–'+MESL[CI()-1].toLowerCase()+' real + ':''}${MESL[CI()].toLowerCase()} (mayor entre lo programado y lo devengado) + ${MESL[CI()+1]?MESL[CI()+1].toLowerCase():''}–dic programado; sin programación: estimado`:`${CI()?'ene–'+MESL[CI()-1].toLowerCase()+' real + ':''}${MESL[CI()].toLowerCase()}–dic proyectado`,'r');
+    stat(ps,`${MESL[CI()]}–dic proyectado`,fs(A.ivt),e==='prog'?'según '+PROGL():'modelo de estimación neutral','na');
     const p2=$('#pStats2');p2.replaceChildren();
     stat(p2,A.neto>=0?'Saldo neto al cierre':'Mayor gasto neto',fs(Math.abs(A.neto)),'PIM − devengado anual proyectado',A.neto<0?'alert r':'');
     stat(p2,`Devengado ${MN()} al corte`,fs(A.cur_real),e==='prog'?`programado ${MN()}: ${fs(rows.reduce((s,r)=>s+(r.pgm10||0),0))} · considerado: ${fs(A.m[CI()])}`:`proyectado ${MN()}: ${fs(A.m[CI()])}`,'');
-    $('#pCob').textContent=e==='prog'?`Programación 2026: ${fn(A.prog)} de ${fn(A.n)} registros. Sin programar: ${fn(A.n-A.prog)} registros con ${fs(A.sinprog)} por ejecutar: se completan con la proyección estimada.`:'Estimación neutral 2026 por registro: planilla al nivel del último mes registrado; aguinaldos según julio ajustado por la variación de su planilla; gasto recurrente al ritmo jul–set (el exceso del mes actualiza el nivel); resto según compromisos y certificaciones vigentes, más las habilitaciones recientes aún no certificadas (tasa 2026).';}
+    $('#pCob').textContent=e==='prog'?`${PROGL()}: ${fn(A.prog)} de ${fn(A.n)} registros. Sin programar: ${fn(A.n-A.prog)} registros con ${fs(A.sinprog)} por ejecutar: se completan con la proyección estimada.`:'Estimación neutral 2026 por registro: planilla al nivel del último mes registrado; aguinaldos según julio ajustado por la variación de su planilla; gasto recurrente al ritmo jul–set (el exceso del mes actualiza el nivel); resto según compromisos y certificaciones vigentes, más las habilitaciones recientes aún no certificadas (tasa 2026).';}
   const rk=st.rg||'rubro',ok=rk==='rubro'?'gen':'rubro';document.querySelectorAll('#rgSw button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===rk)));
   $('#card-rg').dataset.fk=rk;$('#card-rg').dataset.fk2=ok;drillTable($('#tblRG'),rowsXX(p,[rk,ok]),rk,ok,{sk:'rg'+rk});
   if(isPC())drawCadena(A);
@@ -1115,7 +1135,7 @@ function drawMes(A,rows){mesInfo(A,rows);const box=$('#chartMes');box.querySelec
   const L=d3.line().x(d=>x(d[0])).y(d=>y(d[1]));
   svg.append('path').attr('d',L(std.map((v,i)=>[i,v]))).attr('fill','none').attr('stroke',GRAY).attr('stroke-width',1.5).attr('stroke-dasharray','2 3');
   const sc={prog:TQ,base:NA};
-  if(on)ESC.forEach(k=>{svg.append('path').attr('d',L(S[k].map((v,i)=>[i,v]).slice(CIi-1))).attr('fill','none').attr('stroke',sc[k]).attr('stroke-width',k===e?2.6:1.6).attr('stroke-dasharray','6 3').attr('stroke-linecap','round');});
+  if(on)ESC.forEach(k=>{svg.append('path').attr('d',L(S[k].map((v,i)=>[i,v]).slice(Math.max(CIi-1,0)))).attr('fill','none').attr('stroke',sc[k]).attr('stroke-width',k===e?2.6:1.6).attr('stroke-dasharray','6 3').attr('stroke-linecap','round');});
   svg.append('path').attr('d',L(real.map((v,i)=>[i,v]))).attr('fill','none').attr('stroke',RED).attr('stroke-width',2.6).attr('stroke-linejoin','round');
   if(!on)svg.append('text').attr('x',x(CIi)+6).attr('y',y(real[CIi])).attr('dy','.32em').attr('font-size',10).attr('font-weight',700).attr('fill',RED).text('Real '+fp(real[CIi],1));
   if(on){const pv=S[e][CIi];svg.append('line').attr('x1',x(CIi)).attr('x2',x(CIi)).attr('y1',y(real[CIi])).attr('y2',y(pv)).attr('stroke',sc[e]).attr('stroke-width',2).attr('stroke-dasharray','2 2');
@@ -1132,7 +1152,7 @@ function drawMes(A,rows){mesInfo(A,rows);const box=$('#chartMes');box.querySelec
       if(i<=CIi)Lx.push(`${i===CIi?'Real al corte':'Real'}: ${fp(real[i])} (${fs(real[i]*A.pim)})`);Lx.push(`Estándar: ${fp(std[i])}`);
       if(on&&i>=CIi-1)ESC.forEach(k=>Lx.push(`${ESCN[k]}: ${fp(S[k][i])} (${fs(S[k][i]*A.pim)})`));showTip(box,t,ev,Lx);}).on('pointerleave',()=>t.style.display='none');
   const lg=$('#legMes');lg.replaceChildren();[['Real',RED,''],['Estándar 1/12 mensual',GRAY,'']].concat(on?[['Programada',TQ,''],['Estimada',NA,'']]:[]).forEach(([l,c])=>{const s=el('span'),i=el('i');i.style.background=c;s.append(i,l);lg.append(s);});
-  const gap=real[CIi-1]-std[CIi-1];lg.append(el('span',null,`A ${MESF[CIi-1].toLowerCase()}: ${fp(real[CIi-1])} vs estándar ${fp(std[CIi-1])} (${gap>=0?'+':''}${(gap*100).toFixed(1)} pp)`));}
+  const ki=Math.max(CIi-1,0),gap=real[ki]-std[ki];lg.append(el('span',null,`${CIi?'A '+MESF[ki].toLowerCase():'Al corte de enero'}: ${fp(real[ki])} vs estándar ${fp(std[ki])} (${gap>=0?'+':''}${(gap*100).toFixed(1)} pp)`));}
 
 function badges(){const p=P();const pg=document.querySelector('.ipd-page.on');if(!pg)return;
   pg.querySelectorAll(':scope>.ipd-card').forEach(c=>{let b=c.querySelector(':scope>.ipd-fbadge');if(c.dataset.nobadge){if(b)b.remove();return;}
@@ -1304,7 +1324,7 @@ function buildOIC(recs,{corte,filtro}){const MM=['ENE','FEB','MAR','ABR','MAY','
   const rg=c=>`Base!$${c}$2:$${c}$${N}`;const BC=['J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X'];
   /* Detalle */
   const sfs=[...new Set(recs.map(r=>r.sf))];
-  const title=`EJECUCIÓN PRESUPUESTAL 2026 – POR SECUENCIA FUNCIONAL Y CLASIFICADOR${filtro.uo?' – '+filtro.uo:''}`;
+  const title=`EJECUCIÓN PRESUPUESTAL ${YR()} – POR SECUENCIA FUNCIONAL Y CLASIFICADOR${filtro.uo?' – '+filtro.uo:''}`;
   const sub1=`Pliego 342 Instituto Peruano del Deporte  |  UE 001 IPD (Sec. Ejec. 994)${filtro.txt?'  |  '+filtro.txt:''}`;
   const fuentes=[...new Set(recs.map(r=>r.fuente))].map(f=>f.charAt(0)+f.slice(1).toLowerCase()).join(', ');
   const sfl=sfs.length<=8?sfs.map(s=>String(s).padStart(4,'0')).join(', ').replace(/, ([^,]*)$/,' y $1'):`${sfs.length} secuencias funcionales`;
@@ -1330,7 +1350,7 @@ function buildOIC(recs,{corte,filtro}){const MM=['ENE','FEB','MAR','ABR','MAY','
   ['1. Clasificador = códigos tipo transacción.genérica.subgenérica.subgenérica det.específica.específica det.',
    '2. Filas azules = secuencia funcional; filas celestes = subtotal por genérica (SUBTOTAL, sin doble conteo).',
    `3. Devengado real registrado en SIAF; ${MESF[CI()]} corresponde a lo devengado al corte del ${corte}.${CI()<11?' Los meses siguientes sin ejecución a la fecha.':''}`,
-   `4. Fuente: reporte SIAF ReporteGasto (Consulta de ejecución del gasto, AF 2026). Montos agregados por secuencia funcional y clasificador (hoja Base).`].forEach(n=>rows.push([{v:n,s:19}]));
+   `4. Fuente: reporte SIAF ReporteGasto (Consulta de ejecución del gasto, AF ${YR()}). Montos agregados por secuencia funcional y clasificador (hoja Base).`].forEach(n=>rows.push([{v:n,s:19}]));
   const merges=['A5:A6','B5:B6','C5:C6','D5:D6','E5:E6','F5:Q5','R5:R6','S5:S6','T5:T6','U5:U6','V5:V6',`A${T}:B${T}`];
   /* valores en caché para que se vea sin recalcular */
   fillCache(rows,recs);
@@ -1361,7 +1381,7 @@ DL=DL||DLB;
 const XLS_MENS_DEF='/_blob/0dc8a66ea00cd4dab8442ddef5329036';const XLS_MENS_URL=()=>(ALL[0]&&ALL[0].xls_url)||XLS_MENS_DEF;
 $('#xlsMens').addEventListener('click',async()=>{const btn=$('#xlsMens');const old=btn.textContent;btn.disabled=true;btn.textContent='Preparando…';
   try{const j=await (await fetch(XLS_MENS_URL())).json();const bin=atob(j.b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-    const blob=new Blob([u],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const name=j.nombre||'Presupuesto ipd 2026 mensualizado.xlsx';
+    const blob=new Blob([u],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const name=j.nombre||`Presupuesto ipd ${YR()} mensualizado.xlsx`;
     try{await (DL||DLB).save({filename:name,data:blob});}catch(e){if(e&&e.code==='declined')throw e;await DLB.save({filename:name,data:blob});}
     btn.textContent='Listo';}
   catch(e){btn.textContent=e&&e.code==='declined'?'Cancelado':e&&e.code==='rate_limited'?'Espera…':'No disponible';}
@@ -1370,7 +1390,7 @@ async function genRep(rs,btn,tag,desc){const msg=$('#repMsg');const p=P();const 
   const ft=['rubro','gen','habil','tipo_ej','uo','unidad','linea','disp','actividad','tipo_pp'].filter(k=>p[k]).map(k=>`${SHORT[k]}: ${shortL(k,p[k])}`).join('  |  ');
   btn.disabled=true;msg.textContent=`Generando reporte de ${desc}…`;
   try{const blob=buildOIC(rs,{corte,filtro:{uo:p.uo||'',txt:ft}});
-    await DL.save({filename:`Reporte_Ejecucion_${tag}_2026_${corte.replace(/\//g,'-')}.xlsx`,data:blob});msg.textContent=`Reporte de ${desc} listo (${rs.length} registros).`;}
+    await DL.save({filename:`Reporte_Ejecucion_${tag}_${YR()}_${corte.replace(/\//g,'-')}.xlsx`,data:blob});msg.textContent=`Reporte de ${desc} listo (${rs.length} registros).`;}
   catch(e){const code=e&&e.code;msg.textContent=code==='declined'?'Descarga cancelada.':code==='rate_limited'?'Ya hay una descarga en curso; intenta en unos segundos.':['unavailable','not_granted','capability_disabled','capability_removed'].includes(code)?(DL=null,render(),'La descarga no está disponible en esta vista.'):'No se pudo generar el reporte.';}
   finally{btn.disabled=false;}}
 /* ---------- exportar registros a Excel ---------- */
@@ -1385,7 +1405,7 @@ function exportReg(){const btn=$('#xlsReg'),msg=$('#repMsg');const e=esc(),p=P()
   for(let m=1;m<=K;m++)H.push(`Dev. ${MNAM[m-1]}`+(m===K?' (al corte)':''));
   const PJ=[];if(on){for(let j=0;j<nrem;j++)PJ.push(`Proy. ${MNAM[CI()+j]}`+(j===0?' (mes actual)':''));H.push(...PJ,`Proyección ${MNAM[CI()].toLowerCase()}–dic`,'Devengado anual proyectado','% PIM proyectado','Saldo al cierre (PIM − anual)');}
   const NC=H.length;const ft=FILTERS.filter(k=>p[k]).map(k=>`${SHORT[k]}: ${shortL(k,p[k])}`).concat(st.q?[`Búsqueda: "${st.q}"`]:[]).join('  |  ')||'Sin filtros';
-  const rows=[[{v:`REGISTROS DE EJECUCIÓN${on?' Y PROYECCIÓN':''} 2026 – IPD (Pliego 342)`,s:1}],[{v:`Corte: ${corte}  |  ${on?'Escenario de proyección: '+ESCN[e]:'Sin proyección'}  |  ${ft}`,s:2}],[{v:`${rs.length} registros. Montos en soles.`,s:2}],null,
+  const rows=[[{v:`REGISTROS DE EJECUCIÓN${on?' Y PROYECCIÓN':''} ${YR()} – IPD (Pliego 342)`,s:1}],[{v:`Corte: ${corte}  |  ${on?'Escenario de proyección: '+ESCN[e]:'Sin proyección'}  |  ${ft}`,s:2}],[{v:`${rs.length} registros. Montos en soles.`,s:2}],null,
     {ht:30,cells:H.map(h=>({v:h,s:20}))}];
   const t=(v)=>({v:v==null?'':String(v),s:21}),n=v=>({v:+v||0,s:22});const R0=6;
   const L=(i)=>XL.col(i);const iPIM=14,iCERT=15,iCOMP=17,iDEV=18,iPD=19,iDev0=20,iPJ0=iDev0+K,iPJT=iPJ0+nrem,iAN=iPJT+1,iPCT=iPJT+2,iSAL=iPJT+3;
