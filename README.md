@@ -11,7 +11,7 @@ Tablero de ejecución presupuestal 2026 y proyecto 2027 del IPD (Pliego 342, UE 
 - `herramientas/cifrar.py`: genera `datos.bin` desde cero (uso técnico).
 - `herramientas/cambiar_clave.py`: cambia la contraseña de `datos.bin` sin perder datos.
 
-Manual completo de uso, actualización y mantenimiento: ver el documento "Manual del tablero web de presupuesto IPD".
+Manual completo de uso, actualización y mantenimiento: "Manual del tablero web de presupuesto IPD" (PDF).
 
 ## Puesta en marcha (una sola vez)
 1. Crear el repositorio `tablero-ipd` (público) y subir **todo** el contenido de esta carpeta, incluidos `.nojekyll` y `.github/`.
