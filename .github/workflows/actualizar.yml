@@ -105,16 +105,25 @@ jobs:
         continue-on-error: true
         env:
           TABLERO_CLAVE: ${{ secrets.TABLERO_CLAVE }}
-        run: python scripts/actualizar_mef.py --rg "${{ steps.rg.outputs.f }}" --corte "${{ steps.rg.outputs.corte }}"
+        run: |
+          F="${{ steps.rg.outputs.f }}"
+          # el mismo botón sirve para el ReporteGasto y para la Tabla de maestros: se reconoce por sus columnas
+          if [ "$(python scripts/actualizar_mef.py --detectar "$F")" = "maestros" ]; then
+            python scripts/actualizar_mef.py --maestros "$F"
+            echo "tipo=maestros" >> "$GITHUB_OUTPUT"
+          else
+            python scripts/actualizar_mef.py --rg "$F" --corte "${{ steps.rg.outputs.corte }}"
+            echo "tipo=reportegasto" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publicar y retirar el archivo subido
         run: |
           git config user.name "apoyo03upto"
           git config user.email "actions@users.noreply.github.com"
           git rm -q --ignore-unmatch entrada/*.xls entrada/*.XLS entrada/*.xlsx entrada/*.XLSX || true
-          if [ "${{ steps.proc.outcome }}" = "success" ]; then git add datos/datos.bin datos/historial.csv; MSG="Ejecución al ${{ steps.rg.outputs.corte }} (ReporteGasto SIAF)"; else MSG="Retira ReporteGasto no procesado"; fi
+          if [ "${{ steps.proc.outcome }}" = "success" ]; then git add datos/datos.bin datos/historial.csv; MSG="Ejecución al ${{ steps.rg.outputs.corte }} (ReporteGasto SIAF)"; [ "${{ steps.proc.outputs.tipo }}" = "maestros" ] && MSG="Tabla de maestros actualizada"; else MSG="Retira ReporteGasto no procesado"; fi
           git diff --cached --quiet && echo "Nada que publicar." || (git commit -m "$MSG" && (git push || (git pull --rebase origin main && git push)))
 
       - name: Resultado
         if: steps.proc.outcome != 'success'
-        run: echo "No se actualizó el tablero. Revise el mensaje del paso 'Actualizar y cifrar' (archivo, año o devengado)." && exit 1
+        run: echo "No se actualizó el tablero. Revise el mensaje del paso 'Actualizar y cifrar' (tipo de archivo, columnas, año o devengado)." && exit 1

@@ -119,6 +119,79 @@ def leer_rg(path):
     return out, len(d), anios
 
 
+# ------------------------------------------------------------------ Tabla de maestros
+def es_maestros(path):
+    """True si el Excel tiene la cabecera de la Tabla de maestros (sec_func y CONDICION_ESPECIFICA)."""
+    try:
+        import openpyxl
+        ws = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
+        for i, row in enumerate(ws.iter_rows(values_only=True)):
+            v = {str(c).strip().lower() for c in row if c is not None}
+            if 'sec_func' in v and 'condicion_especifica' in v: return True
+            if i > 15: break
+    except Exception:
+        pass
+    return False
+
+
+def leer_maestros(path):
+    import openpyxl
+    ws = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
+    rows = list(ws.iter_rows(values_only=True))
+    h = next(i for i, r in enumerate(rows[:16]) if {'sec_func', 'condicion_especifica'} <= {str(c).strip().lower() for c in r if c is not None})
+    col = {}
+    for j, c in enumerate(rows[h]):
+        n = str(c or '').strip().lower()
+        if n and n not in col: col[n] = j
+    need = ['año', 'sec_func', 'uo', 'unidad', 'tipo', 'linea de intervencion', 'dispositivo', 'condicion_especifica', 'tipo_restringido', 'tipo_resumen_ejecutivo']
+    falta = [n for n in need if n not in col]
+    if falta: sys.exit('La Tabla de maestros no tiene las columnas: ' + ', '.join(falta))
+    t = lambda r, n: str(r[col[n]]).strip() if col[n] < len(r) and r[col[n]] is not None else ''
+    met, cla = {}, {}
+    for r in rows[h + 1:]:
+        sf = t(r, 'sec_func')
+        if sf.isdigit() and t(r, 'uo'):
+            met[(t(r, 'año')[:4], int(sf))] = dict(uo=t(r, 'uo'), unidad=t(r, 'unidad'), tipo=t(r, 'tipo'),
+                                                    linea=t(r, 'linea de intervencion'), disp=t(r, 'dispositivo'))
+        ce = t(r, 'condicion_especifica').replace('.', '')
+        if ce.isdigit() and t(r, 'tipo_resumen_ejecutivo'):
+            cla[ce] = dict(habil=t(r, 'tipo_restringido'), tipo_ej=t(r, 'tipo_resumen_ejecutivo'))
+    if len(met) < 20 or len(cla) < 20: sys.exit(f'La Tabla de maestros parece incompleta ({len(met)} metas, {len(cla)} clasificadores).')
+    return met, cla
+
+
+def aplicar_maestros(regs, met, cla, anio):
+    """Reemplaza UO, unidad, tipo, línea, dispositivo (por meta) y tipo de habilitación y de gasto (por clasificador)."""
+    cambios = {}
+    for r in regs:
+        sf = int(float(r['sf'])); nuevo = dict(met.get((str(anio), sf), {}))
+        code = str(r.get('clasif', '')).split(' ')[0].replace('.', '')
+        nuevo.update(cla.get(code, {}))
+        for k, v in nuevo.items():
+            if k in r and v and str(r[k]).strip() != v:
+                cambios.setdefault((sf, k, str(r[k]).strip(), v), 0); cambios[(sf, k, str(r[k]).strip(), v)] += 1
+                r[k] = v
+    return cambios
+
+
+def maestros_excel(b64, met, cla, anio):
+    import openpyxl
+    wb = openpyxl.load_workbook(io.BytesIO(base64.b64decode(b64))); ws = wb['Detalle']
+    r = 7
+    while ws[f'A{r}'].value not in (None, ''):
+        m = met.get((str(anio), int(ws[f'A{r}'].value)))
+        if m:
+            for c, k in (('E', 'uo'), ('F', 'unidad'), ('G', 'tipo'), ('H', 'linea')):
+                if m[k]: ws[f'{c}{r}'] = m[k]
+        c2 = cla.get(str(ws[f'K{r}'].value or '').replace('.', ''))
+        if c2:
+            ws[f'M{r}'] = c2['habil']; ws[f'N{r}'] = c2['tipo_ej']
+        r += 1
+    wb.calculation.fullCalcOnLoad = True
+    bio = io.BytesIO(); wb.save(bio)
+    return base64.b64encode(bio.getvalue()).decode()
+
+
 def segmento(devs, M, cert):
     dc = devs[:M - 1]; w = dc[-3:]; n = sum(v > 0 for v in dc); nw = sum(v > 0 for v in w)
     if nw == 3: return 'A'
@@ -163,6 +236,11 @@ def actualizar_registros(proy, ag, corte, M):
         anual = R(es + p)
         for e in ('cons', 'base', 'opt'): r['ivt_' + e] = R(p); r['anual_' + e] = anual; r['saldo_' + e] = R(pim - anual)
         r['pg10'] = R(max(float(r.get('pgm10') or 0), dcur))
+        # tope: lo programado no supera el PIM (se recorta lo pendiente, nunca lo ya devengado)
+        cap = max(dcur, pim - es); g11, g12 = float(r.get('pg11') or 0), float(r.get('pg12') or 0)
+        if r['pg10'] + g11 + g12 > cap + 0.5:
+            r['pg10'] = R(max(dcur, min(r['pg10'], cap))); rest = cap - r['pg10']; w = g11 + g12
+            r['pg11'], r['pg12'] = (R(rest * g11 / w), R(rest * g12 / w)) if w > 0 else (0.0, 0.0)
         r['ivt_prog'] = R(r['pg10'] + float(r.get('pg11') or 0) + float(r.get('pg12') or 0))
         r['anual_prog'] = R(es + r['ivt_prog']); r['saldo_prog'] = R(pim - r['anual_prog']); r['saldo_fecha'] = R(pim - es - dcur)
         al = []
@@ -273,13 +351,30 @@ def actualizar_excel(b64, ag, proy, corte_dmy, M, F, siaf=False):
 if __name__ == '__main__':
     a = argparse.ArgumentParser()
     a.add_argument('--csv', help='gasto diario de Datos Abiertos MEF'); a.add_argument('--rg', help='ReporteGasto del SIAF (.xls/.xlsx)')
-    a.add_argument('--corte', required=True, help='AAAA-MM-DD')
+    a.add_argument('--corte', help='AAAA-MM-DD (obligatorio con --csv o --rg)')
+    a.add_argument('--maestros', help='Tabla de maestros (.xlsx): reasigna UO, unidad, tipo, línea y tipo de gasto')
+    a.add_argument('--detectar', help='imprime "maestros" o "reportegasto" según el tipo de archivo y termina')
     a.add_argument('--bin', default=os.path.join(os.path.dirname(__file__), '..', 'datos', 'datos.bin'))
     a.add_argument('--anio', type=int, default=2026)
     a.add_argument('--mef-publicado', default='', help='fecha y hora de publicación del archivo del MEF')
     x = a.parse_args()
+    if x.detectar:
+        print('maestros' if es_maestros(x.detectar) else 'reportegasto'); sys.exit(0)
     clave = (os.environ.get('TABLERO_CLAVE') or '').strip() or sys.exit('Falta la variable TABLERO_CLAVE')
     p = descifrar(open(x.bin, 'rb').read(), clave)
+    if x.maestros:
+        met, cla = leer_maestros(x.maestros)
+        cambios = aplicar_maestros(p['proy'], met, cla, x.anio)
+        c27 = aplicar_maestros(p.get('p2027', []), met, cla, x.anio + 1) if any(k[0] == str(x.anio + 1) for k in met) else {}
+        p['excel']['b64'] = maestros_excel(p['excel']['b64'], met, cla, x.anio)
+        p['maestros_actualizado'] = pd.Timestamp.now(tz='America/Lima').strftime('%Y-%m-%dT%H:%M')
+        open(x.bin, 'wb').write(cifrar(p, clave))
+        print(f'Tabla de maestros: {len(met)} metas y {len(cla)} clasificadores leídos.')
+        if not cambios and not c27: print('Ningún registro cambió: el tablero ya coincidía con la tabla.')
+        for (sf, k, de, a_), n in sorted(cambios.items()): print(f'  meta {sf:04d} · {k}: «{de}» → «{a_}» ({n} registros)')
+        for (sf, k, de, a_), n in sorted(c27.items()): print(f'  2027 meta {sf:04d} · {k}: «{de}» → «{a_}» ({n} líneas)')
+        sys.exit(0)
+    if not x.corte: sys.exit('Falta --corte')
     corte = pd.Timestamp(x.corte)
     if corte.year != x.anio: sys.exit(f'Corte {x.corte} fuera del año {x.anio}: no se actualiza.')
     M = corte.month; F = corte.day / corte.days_in_month
