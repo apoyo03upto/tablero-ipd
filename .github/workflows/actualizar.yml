@@ -2,8 +2,10 @@ name: Actualizar ejecución (Datos Abiertos MEF)
 
 on:
   schedule:
-    - cron: '0 11 * * *'    # una vez al día, 6:00 a. m. hora de Lima (cierre del día anterior publicado por el MEF)
-    - cron: '0 13 * * *'    # segunda revisión, 8:00 a. m.: solo actúa si el MEF publicó después de las 6:00
+    # GitHub suele postergar o saltarse las tareas programadas en punto: se usan minutos sueltos.
+    - cron: '7 11 * * *'    # 6:07 a. m. hora de Lima: cierre del día anterior publicado por el MEF
+    - cron: '23 13 * * *'   # 8:23 a. m.: segunda revisión, solo actúa si el MEF publicó después
+    - cron: '41 15 * * *'   # 10:41 a. m.: revisión de respaldo, solo si las anteriores no corrieron
   workflow_dispatch:         # botón "Run workflow" en la pestaña Actions
 
 permissions:
@@ -64,7 +66,7 @@ jobs:
       - name: Publicar
         if: steps.mef.outputs.nuevo == 'si'
         run: |
-          git config user.name "actualizador-tablero"
+          git config user.name "apoyo03upto"
           git config user.email "actions@users.noreply.github.com"
           git add datos/datos.bin datos/historial.csv datos/ultimo_mef.txt
-          git diff --cached --quiet && echo "Nada que publicar." || (git commit -m "Ejecución al ${{ steps.mef.outputs.corte }} (Datos Abiertos MEF)" && git push)
+          git diff --cached --quiet && echo "Nada que publicar." || (git commit -m "Ejecución al ${{ steps.mef.outputs.corte }} (Datos Abiertos MEF)" && (git push || (git pull --rebase origin main && git push)))
