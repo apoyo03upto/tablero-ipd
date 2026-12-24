@@ -21,9 +21,7 @@ jobs:
   actualizar:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      URL_MEF: https://fs.datosabiertos.mef.gob.pe/datastorefiles/2026-Gasto-Diario.csv
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -34,45 +32,45 @@ jobs:
       - name: Instalar dependencias
         run: pip install pandas openpyxl cryptography
 
-      - name: Ver si el MEF publicó un archivo nuevo
+      - name: Revisar, descargar y procesar los archivos del MEF (año anterior y año en curso)
         id: mef
-        run: |
-          LM=$(curl -sIL --retry 3 "$URL_MEF" | grep -i '^last-modified:' | tail -1 | cut -d' ' -f2- | tr -d '\r')
-          echo "Última modificación del archivo MEF: ${LM:-desconocida}"
-          # El archivo del MEF trae lo ejecutado hasta las 23:59 del día anterior a su publicación.
-          if [ -n "$LM" ]; then
-            CORTE=$(TZ=America/Lima date -d "$(TZ=America/Lima date -d "$LM" +%Y-%m-%d) -1 day" +%Y-%m-%d)
-          else
-            CORTE=$(TZ=America/Lima date -d "yesterday" +%Y-%m-%d)
-          fi
-          # Después del 31/12 el archivo 2026 sigue recibiendo ajustes de cierre: se publican como corte 31/12.
-          if [[ "$CORTE" > "2026-12-31" ]]; then CORTE=2026-12-31; fi
-          PREV=$(cat datos/ultimo_mef.txt 2>/dev/null || echo "")
-          echo "corte=$CORTE" >> "$GITHUB_OUTPUT"
-          echo "lm=$LM" >> "$GITHUB_OUTPUT"
-          if [ -n "$LM" ] && [ "$LM" = "$PREV" ] && [ "${{ github.event_name }}" = "schedule" ]; then
-            echo "nuevo=no" >> "$GITHUB_OUTPUT"; echo "Sin cambios en el archivo del MEF."
-          else
-            echo "nuevo=si" >> "$GITHUB_OUTPUT"; echo "$LM" > datos/ultimo_mef.txt
-          fi
-
-      - name: Descargar gasto diario 2026 del MEF
-        if: steps.mef.outputs.nuevo == 'si'
-        run: curl -L --fail --retry 3 --retry-delay 30 -o /tmp/gasto.csv "$URL_MEF" && ls -lh /tmp/gasto.csv
-
-      - name: Actualizar y cifrar
-        if: steps.mef.outputs.nuevo == 'si'
         env:
           TABLERO_CLAVE: ${{ secrets.TABLERO_CLAVE }}
-        run: python scripts/actualizar_mef.py --csv /tmp/gasto.csv --corte "${{ steps.mef.outputs.corte }}" --mef-publicado "${{ steps.mef.outputs.lm }}"
+        run: |
+          set -e
+          HOY=$(TZ=America/Lima date +%Y)
+          CORTES=""
+          # El año anterior sigue recibiendo ajustes de cierre en enero; el año en curso aparece cuando el MEF lo publica.
+          for Y in $((HOY-1)) $HOY; do
+            [ "$Y" -lt 2026 ] && continue
+            URL="https://fs.datosabiertos.mef.gob.pe/datastorefiles/${Y}-Gasto-Diario.csv"
+            REG="datos/ultimo_mef_${Y}.txt"; [ "$Y" = "2026" ] && REG="datos/ultimo_mef.txt"
+            CAB=$(curl -sIL --retry 3 "$URL" || true)
+            if ! echo "$CAB" | grep -qiE '^HTTP/[0-9.]+ 200'; then echo "$Y: el MEF aún no publica ${Y}-Gasto-Diario.csv."; continue; fi
+            LM=$(echo "$CAB" | grep -i '^last-modified:' | tail -1 | cut -d' ' -f2- | tr -d '\r')
+            echo "$Y: última modificación del archivo MEF: ${LM:-desconocida}"
+            PREV=$(cat "$REG" 2>/dev/null || echo "")
+            if [ -n "$LM" ] && [ "$LM" = "$PREV" ] && [ "${{ github.event_name }}" = "schedule" ]; then echo "$Y: sin cambios."; continue; fi
+            # El archivo del MEF trae lo ejecutado hasta las 23:59 del día anterior a su publicación.
+            if [ -n "$LM" ]; then CORTE=$(TZ=America/Lima date -d "$(TZ=America/Lima date -d "$LM" +%Y-%m-%d) -1 day" +%Y-%m-%d)
+            else CORTE=$(TZ=America/Lima date -d "yesterday" +%Y-%m-%d); fi
+            if [[ "$CORTE" > "${Y}-12-31" ]]; then CORTE="${Y}-12-31"; fi
+            echo "$Y: descargando (unos 10 GB)…"
+            curl -L --fail --retry 3 --retry-delay 30 -o /tmp/gasto.csv "$URL" && ls -lh /tmp/gasto.csv
+            python scripts/actualizar_mef.py --csv /tmp/gasto.csv --anio "$Y" --corte "$CORTE" --mef-publicado "$LM"
+            rm -f /tmp/gasto.csv
+            echo "$LM" > "$REG"
+            CORTES="$CORTES $Y:$CORTE"
+          done
+          echo "cortes=${CORTES# }" >> "$GITHUB_OUTPUT"
 
       - name: Publicar
-        if: steps.mef.outputs.nuevo == 'si'
+        if: steps.mef.outputs.cortes != ''
         run: |
           git config user.name "apoyo03upto"
           git config user.email "actions@users.noreply.github.com"
-          git add datos/datos.bin datos/historial.csv datos/ultimo_mef.txt
-          git diff --cached --quiet && echo "Nada que publicar." || (git commit -m "Ejecución al ${{ steps.mef.outputs.corte }} (Datos Abiertos MEF)" && (git push || (git pull --rebase origin main && git push)))
+          git add datos/
+          git diff --cached --quiet && echo "Nada que publicar." || (git commit -m "Ejecución (Datos Abiertos MEF): ${{ steps.mef.outputs.cortes }}" && (git push || (git pull --rebase origin main && git push)))
 
   reportegasto:
     if: github.event_name == 'push'
@@ -96,7 +94,8 @@ jobs:
           echo "Archivo: ${F:-ninguno}"
           echo "f=$F" >> "$GITHUB_OUTPUT"
           # El ReporteGasto sale del SIAF en línea: trae lo ejecutado hasta el momento de la descarga.
-          CORTE=$(TZ=America/Lima date +%Y-%m-%d); if [[ "$CORTE" > "2026-12-31" ]]; then CORTE=2026-12-31; fi
+          # (si el archivo es de un año ya cerrado, el proceso lo publica con corte 31/12 de ese año)
+          CORTE=$(TZ=America/Lima date +%Y-%m-%d)
           echo "corte=$CORTE" >> "$GITHUB_OUTPUT"
 
       - name: Actualizar y cifrar

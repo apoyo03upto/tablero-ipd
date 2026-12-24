@@ -287,6 +287,135 @@ def enlazar_2027(p27, proy):
     return p27, nuevos
 
 
+# ------------------------------------------------------------------ año nuevo (2027 en adelante)
+def devs_mes(r):
+    """Devengado de los 12 meses de un registro (los meses anteriores al corte, más el mes del corte)."""
+    mc = int(float(r.get('mes_corte') or 12))
+    v = [float(r.get(f'd{m:02d}') or 0) for m in range(1, 13)]
+    v[mc - 1] = float(r.get('dcur') or 0)
+    for m in range(mc, 12): v[m] = 0.0
+    return v
+
+
+def pesos_ritmo(base):
+    """Ritmo mensual del año anterior, en porcentaje, por finalidad+clasificador+rubro, por genérica y global."""
+    K = lambda r: (str(r.get('fin', ''))[:7], str(r['clasif']).split(' ')[0], str(r['rubro'])[:2])
+    acc, gen, tot = {}, {}, [0.0] * 12
+    for r in base:
+        v = [max(x, 0.0) for x in devs_mes(r)]
+        for d, k in ((acc, K(r)), (gen, str(r['gen'])[:3])):
+            a = d.setdefault(k, [0.0] * 12)
+            for m in range(12): a[m] += v[m]
+        for m in range(12): tot[m] += v[m]
+    norm = lambda a: [x / sum(a) for x in a] if sum(a) > 0 else None
+    return ({k: norm(a) for k, a in acc.items()}, {k: norm(a) for k, a in gen.items()}, norm(tot) or [1 / 12] * 12)
+
+
+def construir_anio(ag, prev, p27, base, anio, corte, M):
+    """Registros del año nuevo a partir de su ejecución. La programación reparte el PIM con el ritmo mensual del año
+    anterior (en %), de la misma finalidad+clasificador+rubro; si no hay, el de su genérica; si no, el total.
+    La proyección estimada aplica a esa programación el ritmo de avance del año (devengado frente a lo programado).
+    Ninguna proyección supera el PIM."""
+    wk, wg, wt = pesos_ritmo(base)
+    K3 = lambda fin, cl, rb: (str(fin)[:7], cl, rb)
+    porkey = {(int(r['sf']), r['rubro'][:2], r['clasif'].split(' ')[0], r['tipo_pp'].split(' ')[0]): r for r in prev}
+    p27k, p27sf = {}, {}
+    for r in p27:
+        if r.get('origen') == '2026': continue
+        p27k.setdefault((int(float(r['sf'])), str(r['rubro'])[:2], str(r['clasif']).split(' ')[0]), r)
+        p27sf.setdefault(int(float(r['sf'])), r)
+    b_fin, b_cl = {}, {}
+    for r in base:
+        b_fin.setdefault(str(r.get('fin', ''))[:7], r); b_cl.setdefault(str(r['clasif']).split(' ')[0], r)
+    out, nid = [], max([int(float(r.get('id') or 0)) for r in prev] + [0])
+    for K, x in ag.iterrows():
+        sf, rb, cl, pk = int(K[0]), K[1], K[2], K[3]
+        fin = str(x.FINALIDAD).strip().split('.')[0].zfill(7)
+        old = porkey.get(K)
+        if old: r = {k: v for k, v in old.items()}
+        else:
+            nid += 1
+            m27 = p27k.get((sf, rb, cl)) or p27sf.get(sf) or {}
+            bf, bc = b_fin.get(fin, {}), b_cl.get(cl, {})
+            r = dict(id=nid, uo=m27.get('uo') or bf.get('uo') or 'Sin UO', unidad=m27.get('unidad') or bf.get('unidad') or 'Sin unidad',
+                     tipo=m27.get('tipo') or bf.get('tipo') or 'Sin tipo', linea=bf.get('linea') or 'Sin línea', disp=bf.get('disp') or 'Sin dispositivo',
+                     habil=m27.get('habil') or bc.get('habil') or 'Sin tipo', tipo_ej=m27.get('tipo_ej') or bc.get('tipo_ej') or 'Sin tipo')
+        w = wk.get(K3(fin, cl, rb)); src = 'misma meta y clasificador'
+        if not w: w = wg.get(GN.get(str(x.GENERICA), '')[:3]); src = 'su genérica'
+        if not w: w = wt; src = 'total del año anterior'
+        devs = [float(x[f'dev{m:02d}']) for m in range(1, 13)]
+        es, dcur, pim = sum(devs[:M - 1]), devs[M - 1], float(x.MONTO_PIM)
+        cap = max(dcur, pim - es)
+        # programada: el PIM repartido con el ritmo; el mes en curso nunca por debajo de lo ya devengado
+        pgm = pim * w[M - 1]; fut = [pim * w[m] for m in range(M, 12)]
+        pgv = [max(pgm, dcur)] + fut
+        if sum(pgv) > cap and sum(fut) > 0:
+            f = max(cap - pgv[0], 0) / sum(fut); pgv = [pgv[0]] + [v * f for v in fut]
+        if sum(pgv) > cap: pgv = [cap] + [0.0] * len(fut)
+        # estimada: misma forma, al ritmo de avance real del año (entre 50% y 100% de lo programado)
+        prog_hasta = pim * sum(w[:M - 1]); avance = min(1.0, max(0.5, es / prog_hasta)) if prog_hasta > 0 and M > 1 else 1.0
+        pe = [max(pgm * avance, dcur)] + [v * avance for v in fut]
+        if sum(pe) > cap: k = max(cap - pe[0], 0) / max(sum(pe[1:]), 1e-9); pe = [min(pe[0], cap)] + [v * k for v in pe[1:]]
+        ib = sum(pe); ic = max(dcur, ib * 0.9); io_ = min(cap, max(ib, sum(pgv)))
+        seg = segmento(devs, M, float(x.MONTO_CERTIFICADO))
+        r.update(corte=corte, mes_corte=M, sf=sf, fin=fin, rubro=RB.get(rb, rb), gen=GN.get(str(x.GENERICA), str(x.GENERICA_NOMBRE)),
+                 clasif=f"{cl} {str(x.ESPECIFICA_DET_NOMBRE).strip()}", tipo_pp=f"{pk} {str(x.PRODUCTO_PROYECTO_NOMBRE).strip()}",
+                 meta=f"{sf:04d} {str(x.META_NOMBRE).strip()}", meta_n=str(int(x.META)) if str(x.META).strip().isdigit() else '',
+                 fuente=str(x.FUENTE_FINANCIAMIENTO_NOMBRE).strip(), esp_n=str(x.ESPECIFICA_NOMBRE).strip(), sgd_n=str(x.SUBGENERICA_DET_NOMBRE).strip(),
+                 gen_n=str(x.GENERICA_NOMBRE).strip(), act_n=str(x.ACTIVIDAD_ACCION_OBRA_NOMBRE).strip(), actividad=str(x.ACTIVIDAD_ACCION_OBRA_NOMBRE).strip(),
+                 fin_n=str(x.META_NOMBRE).strip(), cat=CAT.get(int(x.PROGRAMA_PPTO), 'Sin categoría'),
+                 pia=R(x.MONTO_PIA), pim=R(pim), cert=R(x.MONTO_CERTIFICADO), comp=R(x.MONTO_COMPROMETIDO_ANUAL), comp_mes=R(x.MONTO_COMPROMETIDO),
+                 dcur=R(dcur), dev_fecha=R(es + dcur), saldo_fecha=R(pim - es - dcur), seg=SEGN[seg],
+                 prog=1, prog_src=src, pgm10=R(pgm), pg10=R(pgv[0]), pg11=R(pgv[1]) if len(pgv) > 1 else 0.0, pg12=R(pgv[2]) if len(pgv) > 2 else 0.0,
+                 pgv=[R(v) for v in pgv], pe=[R(v) for v in pe], p10=R(pe[0]), p11=R(pe[1]) if len(pe) > 1 else 0.0, p12=R(pe[2]) if len(pe) > 2 else 0.0,
+                 ivt_prog=R(sum(pgv)), ivt_base=R(ib), ivt_cons=R(ic), ivt_opt=R(io_), clase='Año en curso', senales='',
+                 c_rec=0.0, c_b1=0.0, c_b2=0.0, c_b3=0.0, c_b3n=0.0, h60=0.0, hsc=0.0, hproy=0.0)
+        for m in range(1, 13): r[f'd{m:02d}'] = R(devs[m - 1]) if m < M else 0.0
+        for e, t in (('prog', sum(pgv)), ('base', ib), ('cons', ic), ('opt', io_)):
+            r['anual_' + e] = R(es + t); r['saldo_' + e] = R(pim - es - t)
+        an = es + ib; al = []
+        if an > pim + 1: al.append('Exceso sobre PIM')
+        if pim >= 50000 and an < 0.8 * pim and seg != 'E' and M >= 10: al.append('Ejecución proyectada < 80%')
+        if seg == 'E' and pim > 0 and M >= 3: al.append('PIM sin certificar ni devengar')
+        if seg == 'D' and float(x.MONTO_CERTIFICADO) - float(x.MONTO_COMPROMETIDO_ANUAL) > 0 and dcur == 0: al.append('Certificado sin compromiso')
+        r['alertas'] = '; '.join(al) if al else 'Sin alerta'
+        out.append(r)
+    vistos = {(int(r['sf']), r['rubro'][:2], r['clasif'].split(' ')[0], r['tipo_pp'].split(' ')[0]) for r in out}
+    out += [r for k, r in porkey.items() if k not in vistos]   # registros que el archivo ya no trae: se conservan
+    return out
+
+
+def excel_anio(proy, anio, corte_dmy):
+    """Excel mensualizado del año nuevo: una fila por registro, con devengado y programación por mes."""
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter as L
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Detalle'
+    MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic']
+    ws['A1'] = f'PRESUPUESTO IPD {anio} MENSUALIZADO – Pliego 342, UE 001'; ws['A1'].font = Font(bold=True, size=13)
+    ws['A2'] = f'Corte {corte_dmy}. Programación: PIM repartido con el ritmo mensual del año anterior (%). Montos en S/.'
+    cab = ['Sec. func.', 'Meta', 'Producto/proyecto', 'Categoría', 'UO', 'Unidad', 'Tipo', 'Línea', 'Rubro', 'Genérica', 'Clasificador',
+           'Tipo de habilitación', 'Tipo de gasto', 'PIA', 'PIM', 'Certificado', 'Compromiso anual', 'Devengado a la fecha', 'Saldo PIM'] + \
+          [f'Dev. {m}' for m in MES] + [f'Prog. {m}' for m in MES] + ['Cierre programado', 'Cierre estimado']
+    for j, h in enumerate(cab, 1):
+        c = ws.cell(4, j, h); c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='CB2F1D')
+        c.alignment = Alignment(wrap_text=True, vertical='center')
+    M = int(proy[0]['mes_corte']) if proy else 1
+    for i, r in enumerate(sorted(proy, key=lambda r: (int(r['sf']), r['clasif'])), 5):
+        devs = devs_mes(r); prog = [devs[m] for m in range(M - 1)] + list(r.get('pgv') or []); prog += [0.0] * (12 - len(prog))
+        fila = [int(r['sf']), r['meta'], r['tipo_pp'], r['cat'], r['uo'], r['unidad'], r['tipo'], r['linea'], r['rubro'], r['gen'], r['clasif'],
+                r['habil'], r['tipo_ej'], r['pia'], r['pim'], r['cert'], r['comp'], r['dev_fecha'], R(float(r['pim']) - float(r['dev_fecha']))] + \
+               devs + prog + [r['anual_prog'], r['anual_base']]
+        for j, v in enumerate(fila, 1):
+            c = ws.cell(i, j, v)
+            if j >= 14: c.number_format = '#,##0.00'
+    ws.freeze_panes = 'C5'; ws.auto_filter.ref = f'A4:{L(len(cab))}{max(5, 4 + len(proy))}'
+    for j in range(1, len(cab) + 1): ws.column_dimensions[L(j)].width = 14 if j >= 14 else (38 if j in (2, 3, 11) else 16)
+    n = wb.create_sheet('Notas'); n['A1'] = 'Corte'; n['B1'] = corte_dmy; n['A2'] = 'Fuente'; n['B2'] = 'SIAF / Datos Abiertos MEF'
+    bio = io.BytesIO(); wb.save(bio)
+    return base64.b64encode(bio.getvalue()).decode()
+
+
 # ------------------------------------------------------------------ Excel mensualizado
 def actualizar_excel(b64, ag, proy, corte_dmy, M, F, siaf=False):
     import openpyxl
@@ -355,59 +484,86 @@ if __name__ == '__main__':
     a.add_argument('--maestros', help='Tabla de maestros (.xlsx): reasigna UO, unidad, tipo, línea y tipo de gasto')
     a.add_argument('--detectar', help='imprime "maestros" o "reportegasto" según el tipo de archivo y termina')
     a.add_argument('--bin', default=os.path.join(os.path.dirname(__file__), '..', 'datos', 'datos.bin'))
-    a.add_argument('--anio', type=int, default=2026)
+    a.add_argument('--anio', type=int, help='año del archivo del MEF (con --rg se toma del archivo)')
     a.add_argument('--mef-publicado', default='', help='fecha y hora de publicación del archivo del MEF')
     x = a.parse_args()
     if x.detectar:
         print('maestros' if es_maestros(x.detectar) else 'reportegasto'); sys.exit(0)
     clave = (os.environ.get('TABLERO_CLAVE') or '').strip() or sys.exit('Falta la variable TABLERO_CLAVE')
     p = descifrar(open(x.bin, 'rb').read(), clave)
+    activo = int(p.get('anio') or 2026); p.setdefault('hist', {})
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    ahora = datetime.now(ZoneInfo('America/Lima')).strftime('%Y-%m-%dT%H:%M')
+
     if x.maestros:
         met, cla = leer_maestros(x.maestros)
-        cambios = aplicar_maestros(p['proy'], met, cla, x.anio)
-        c27 = aplicar_maestros(p.get('p2027', []), met, cla, x.anio + 1) if any(k[0] == str(x.anio + 1) for k in met) else {}
-        p['excel']['b64'] = maestros_excel(p['excel']['b64'], met, cla, x.anio)
-        p['maestros_actualizado'] = pd.Timestamp.now(tz='America/Lima').strftime('%Y-%m-%dT%H:%M')
+        cambios = aplicar_maestros(p['proy'], met, cla, activo)
+        c27 = aplicar_maestros(p.get('p2027', []), met, cla, activo + 1) if activo == 2026 and any(k[0] == str(activo + 1) for k in met) else {}
+        if activo == 2026: p['excel']['b64'] = maestros_excel(p['excel']['b64'], met, cla, activo)
+        else: p['excel'] = dict(p['excel'], b64=excel_anio(p['proy'], activo, pd.Timestamp(p['corte']).strftime('%d/%m/%Y')))
+        p['maestros_actualizado'] = ahora
         open(x.bin, 'wb').write(cifrar(p, clave))
-        print(f'Tabla de maestros: {len(met)} metas y {len(cla)} clasificadores leídos.')
+        print(f'Tabla de maestros: {len(met)} metas y {len(cla)} clasificadores leídos; se aplicó al año {activo}.')
+        if not any(k[0] == str(activo) for k in met): print(f'Atención: la tabla no tiene metas del año {activo}; solo se aplicaron los clasificadores.')
         if not cambios and not c27: print('Ningún registro cambió: el tablero ya coincidía con la tabla.')
         for (sf, k, de, a_), n in sorted(cambios.items()): print(f'  meta {sf:04d} · {k}: «{de}» → «{a_}» ({n} registros)')
-        for (sf, k, de, a_), n in sorted(c27.items()): print(f'  2027 meta {sf:04d} · {k}: «{de}» → «{a_}» ({n} líneas)')
+        for (sf, k, de, a_), n in sorted(c27.items()): print(f'  {activo + 1} meta {sf:04d} · {k}: «{de}» → «{a_}» ({n} líneas)')
         sys.exit(0)
-    if not x.corte: sys.exit('Falta --corte')
-    corte = pd.Timestamp(x.corte)
-    if corte.year != x.anio: sys.exit(f'Corte {x.corte} fuera del año {x.anio}: no se actualiza.')
-    M = corte.month; F = corte.day / corte.days_in_month
+
     if bool(x.csv) == bool(x.rg): sys.exit('Indique --csv (MEF) o --rg (ReporteGasto), uno de los dos.')
+    if not x.corte: sys.exit('Falta --corte')
     T = lambda s: round(s / 1e6, 2)
     if x.rg:
         ag, nfil, anios = leer_rg(x.rg)
-        if anios != {x.anio}: sys.exit(f'El ReporteGasto es del año {sorted(anios)}, no de {x.anio}.')
-        fuente = 'SIAF'
+        if len(anios) != 1: sys.exit(f'El ReporteGasto mezcla años {sorted(anios)}: descargue un solo año.')
+        Y = anios.pop(); fuente = 'SIAF'
     else:
+        Y = x.anio or activo
         d = leer_csv(x.csv); ag = agregar(d); nfil = len(d); fuente = 'MEF'
-    print(f'{"ReporteGasto SIAF" if x.rg else "CSV MEF"}: {nfil} filas IPD · PIM {T(ag.MONTO_PIM.sum())} · cert {T(ag.MONTO_CERTIFICADO.sum())} · '
+    corte = min(pd.Timestamp(x.corte), pd.Timestamp(f'{Y}-12-31'))
+    if corte.year < Y:
+        print(f'El archivo {Y} todavía no trae ejecución de {Y} (corte {corte.date()}): no se actualiza.'); sys.exit(0)
+    sc = corte.strftime('%Y-%m-%d'); M = corte.month; F = corte.day / corte.days_in_month
+    print(f'{"ReporteGasto SIAF" if x.rg else "CSV MEF"} {Y}: {nfil} filas IPD · PIM {T(ag.MONTO_PIM.sum())} · cert {T(ag.MONTO_CERTIFICADO.sum())} · '
           f'comp {T(ag.MONTO_COMPROMETIDO_ANUAL.sum())} · dev {T(ag[[f"dev{m:02d}" for m in range(1, 13)]].sum().sum())} (millones)')
-    # control: el corte no puede retroceder ni el devengado bajar
-    dev_prev = sum(float(r['dev_fecha']) for r in p['proy']); dev_new = float(ag[[f'dev{m:02d}' for m in range(1, M + 1)]].sum().sum())
-    if pd.Timestamp(p['corte']) > corte:
-        # caso normal cuando ya se subió un ReporteGasto más reciente que el archivo del MEF: no es un error
-        print(f'El tablero ya tiene datos al {p["corte"]} ({p.get("fuente", "MEF")}), más recientes que {x.corte}: no se actualiza.'); sys.exit(0)
-    if dev_new < dev_prev * 0.98: sys.exit(f'El devengado del archivo ({T(dev_new)}) es menor que el publicado ({T(dev_prev)}): revisar antes de actualizar.')
-    proy, nn, sd = actualizar_registros(p['proy'], ag, x.corte, M)
-    b64, nx = actualizar_excel(p['excel']['b64'], ag, proy, corte.strftime('%d/%m/%Y'), M, F, siaf=bool(x.rg))
-    p.update(corte=x.corte, proy=proy, fuente=fuente); p['excel']['b64'] = b64
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-    p['actualizado'] = datetime.now(ZoneInfo('America/Lima')).strftime('%Y-%m-%dT%H:%M')
+
+    nuevo_anio = False
+    if Y == activo + 1:
+        # primer archivo del año nuevo: el año anterior queda guardado tal como está y el tablero pasa al año nuevo
+        p['hist'][str(activo)] = {k: p.get(k) for k in ('proy', 'excel', 'corte', 'fuente', 'actualizado', 'mef_publicado')}
+        p.update(anio=Y, proy=[], corte=f'{Y}-01-01'); p.pop('mef_publicado', None); activo = Y; nuevo_anio = True
+        print(f'Cambio de año: {Y - 1} queda guardado con corte {p["hist"][str(Y - 1)]["corte"]}; el tablero pasa a {Y}.')
+    if Y == activo: blk = p
+    elif str(Y) in p['hist']: blk = p['hist'][str(Y)]
+    else: sys.exit(f'El archivo es del año {Y}; el tablero tiene {activo} y {sorted(p["hist"])}.')
+
+    if not nuevo_anio:
+        dev_prev = sum(float(r['dev_fecha']) for r in blk['proy']); dev_new = float(ag[[f'dev{m:02d}' for m in range(1, M + 1)]].sum().sum())
+        if pd.Timestamp(blk['corte']) > corte:
+            # caso normal cuando ya se subió un ReporteGasto más reciente que el archivo del MEF: no es un error
+            print(f'El tablero ya tiene datos {Y} al {blk["corte"]} ({blk.get("fuente", "MEF")}), más recientes que {sc}: no se actualiza.'); sys.exit(0)
+        if dev_new < dev_prev * 0.98: sys.exit(f'El devengado del archivo ({T(dev_new)}) es menor que el publicado ({T(dev_prev)}): revisar antes de actualizar.')
+
+    if Y == 2026:
+        proy, nn, sd = actualizar_registros(blk['proy'], ag, sc, M)
+        b64, nx = actualizar_excel(blk['excel']['b64'], ag, proy, corte.strftime('%d/%m/%Y'), M, F, siaf=bool(x.rg))
+        blk['excel']['b64'] = b64
+        p['p2027'], n27 = enlazar_2027(p.get('p2027', []), proy)
+        print(f'Enlace 2026-2027: {len(p["p2027"])} líneas ({n27} nuevas solo 2026)')
+    else:
+        base = (p['hist'].get(str(Y - 1)) or {}).get('proy') or []
+        n0 = len(blk['proy'])
+        proy = construir_anio(ag, blk['proy'], p.get('p2027', []) if Y == 2027 else [], base, Y, sc, M)
+        nn, sd, nx = max(len(proy) - n0, 0), 0, len(proy)
+        blk['excel'] = {'b64': excel_anio(proy, Y, corte.strftime('%d/%m/%Y')), 'nombre': f'Presupuesto ipd {Y} mensualizado.xlsx'}
+    blk.update(corte=sc, proy=proy, fuente=fuente, actualizado=ahora)
     if x.mef_publicado:
-        try: p['mef_publicado'] = pd.Timestamp(x.mef_publicado).tz_convert('America/Lima').strftime('%Y-%m-%dT%H:%M')
-        except Exception: p['mef_publicado'] = x.mef_publicado
-    p['p2027'], n27 = enlazar_2027(p.get('p2027', []), proy)
-    print(f'Enlace 2026-2027: {len(p["p2027"])} líneas ({n27} nuevas solo 2026)')
+        try: blk['mef_publicado'] = pd.Timestamp(x.mef_publicado).tz_convert('America/Lima').strftime('%Y-%m-%dT%H:%M')
+        except Exception: blk['mef_publicado'] = x.mef_publicado
     open(x.bin, 'wb').write(cifrar(p, clave))
     s = lambda k: T(sum(float(r[k]) for r in proy))
-    print(f'OK corte {x.corte} ({fuente}): {len(proy)} registros ({nn} nuevos, {sd} sin fila en el archivo) · PIM {s("pim")} · cert {s("cert")} · '
-          f'comp {s("comp")} · dev {s("dev_fecha")} · estimada {s("anual_base")} · programada {s("anual_prog")} · Excel +{nx} filas')
+    print(f'OK {Y} corte {sc} ({fuente}): {len(proy)} registros ({nn} nuevos, {sd} sin fila en el archivo) · PIM {s("pim")} · cert {s("cert")} · '
+          f'comp {s("comp")} · dev {s("dev_fecha")} · estimada {s("anual_base")} · programada {s("anual_prog")} · Excel {nx} filas')
     with open(os.path.join(os.path.dirname(x.bin), 'historial.csv'), 'a') as h:
-        h.write(f'{x.corte},{len(proy)},{s("pim")},{s("cert")},{s("comp")},{s("dev_fecha")}\n')
+        h.write(f'{sc},{len(proy)},{s("pim")},{s("cert")},{s("comp")},{s("dev_fecha")}\n')
