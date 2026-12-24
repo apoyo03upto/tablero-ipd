@@ -55,7 +55,7 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
     <li>Pulsa <b>Ir a subir el archivo</b>. Se abre GitHub en la carpeta <i>entrada</i> (con la cuenta apoyo03upto). Arrastra el archivo y pulsa el botón verde <b>Commit changes</b>.</li>
     <li>Vuelve aquí y pulsa <b>Comprobar</b>. En 1 o 2 minutos el tablero toma los datos nuevos.</li>
   </ol>
-  <p class="rg-nota">La actualización automática de las mañanas sigue igual. Si un archivo trae menos devengado del que ya está publicado, no se aplica.</p>
+  <p class="rg-nota">Por el mismo camino se sube la <b>Tabla de maestros</b> (.xlsx): reasigna UO, unidad, tipo, línea y tipo de gasto de cada meta. La actualización automática de las mañanas sigue igual. Si un ReporteGasto trae menos devengado del que ya está publicado, no se aplica.</p>
   <p class="rg-est" id="rgEst" aria-live="polite"></p>
   <div class="rg-bt">
     <a class="pri" href="https://github.com/apoyo03upto/tablero-ipd/upload/main/entrada" target="_blank" rel="noopener">Ir a subir el archivo</a>
@@ -697,6 +697,11 @@ const setM=(k,v)=>{const o={};if(v==null)o[k]=null;else o[k]=togVal(P(),k,v);das
 const shortL=(k,v)=>selOf(v).map(x=>short(k,x)).join(' + ');
 const short=(k,v)=>k==='tipo_ej'?v.replace(/^GG:\s*/,''):k==='gen'?v.replace('Personal y obligaciones sociales','Personal y oblig. sociales').replace('Donaciones y transferencias','Donac. y transferencias'):k==='rubro'?v.replace('Recursos Directamente Recaudados','Rec. Directamente Recaudados'):v;
 
+/* La ejecución programada no puede superar el PIM: se recorta lo que falta programar (nunca lo ya devengado). */
+function topeProg(r){['pg10','pg11','pg12','pgm10','dcur','dev_fecha','pim'].forEach(k=>r[k]=Number(r[k])||0);
+  const es=r.dev_fecha-r.dcur,cap=Math.max(r.dcur,r.pim-es),t=r.pg10+r.pg11+r.pg12;
+  if(t>cap+0.5){const a=Math.max(r.dcur,Math.min(r.pg10,cap)),rest=cap-a,w=r.pg11+r.pg12;r.pg10=a;r.pg11=w>0?rest*r.pg11/w:0;r.pg12=w>0?rest*r.pg12/w:0;
+    r.ivt_prog=cap;r.anual_prog=es+cap;r.saldo_prog=r.pim-r.anual_prog;}return r;}
 function q4(r,e){if(e==='base')return[r.p10,r.p11,r.p12];if(e==='prog')return[r.pg10,r.pg11,r.pg12];const t=r['ivt_'+e],b=r.ivt_base;if(!(t>0))return[0,0,0];
   let oct=b>0?Math.max(r.dcur,r.p10*t/b):Math.max(r.dcur,0);oct=Math.min(oct,t);const rest=t-oct,w=r.p11+r.p12,nov=w>0?rest*r.p11/w:rest/2;return[oct,nov,rest-nov];}
 function agg(rows,e){const a={comp_mes:0,prog:0,sinprog:0,nexc:0,n:rows.length,pim:0,cert:0,comp:0,dev_fecha:0,cur_real:0,m:new Array(12).fill(0),ivt:0,ivt_c:0,ivt_o:0,anual:0,exceso:0,noejec:0,alert:0};
@@ -740,7 +745,7 @@ dash.onData(()=>{const d=dash.data(DS);
   if(d.status==='error'){['#hDev','#tblRG','#dimlist'].forEach(s=>$(s).replaceChildren(el('div','ipd-fail','Failed to load')));return;}
   const d7=dash.data('p2027');if(d7.status==='ok'&&!ALL27.length)ALL27=d7.data.map(r=>{const o={...r};['ppto','pim26','dev26','est26','sf','id'].forEach(k=>o[k]=Number(o[k]));o.tp=String(o.tipo_pp||'').startsWith('2')?'Proyectos':'Productos / actividades';return o;});
   if(d.status!=='ok'){ALL=[];return;}
-  ALL=d.data.map(r=>{const o={...r};for(const k in o)if(typeof o[k]==='string'&&/^(id|pim|cert|comp|d\d\d|dcur|dev_fecha|p1\d|ivt_\w+|anual_\w+|saldo_\w+)$/.test(k))o[k]=Number(o[k]);o.tp=String(o.tipo_pp||'').startsWith('2')?'Proyectos':'Productos / actividades';return o;});
+  ALL=d.data.map(r=>{const o={...r};for(const k in o)if(typeof o[k]==='string'&&/^(id|pim|cert|comp|d\d\d|dcur|dev_fecha|p1\d|ivt_\w+|anual_\w+|saldo_\w+)$/.test(k))o[k]=Number(o[k]);o.tp=String(o.tipo_pp||'').startsWith('2')?'Proyectos':'Productos / actividades';return topeProg(o);});
   render();});
 
 let modePref='auto';try{modePref=localStorage.getItem('ipd-modo')||'auto';}catch(e){}
