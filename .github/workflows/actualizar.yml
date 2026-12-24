@@ -1,4 +1,4 @@
-name: Actualizar ejecución (Datos Abiertos MEF)
+name: Actualizar ejecución (MEF o ReporteGasto)
 
 on:
   schedule:
@@ -7,6 +7,8 @@ on:
     - cron: '23 13 * * *'   # 8:23 a. m.: segunda revisión, solo actúa si el MEF publicó después
     - cron: '41 15 * * *'   # 10:41 a. m.: revisión de respaldo, solo si las anteriores no corrieron
   workflow_dispatch:         # botón "Run workflow" en la pestaña Actions
+  push:                      # al subir un ReporteGasto a la carpeta entrada/ (botón ⬆ Actualizar del tablero)
+    paths: ['entrada/**']
 
 permissions:
   contents: write
@@ -17,6 +19,7 @@ concurrency:
 
 jobs:
   actualizar:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -70,3 +73,48 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add datos/datos.bin datos/historial.csv datos/ultimo_mef.txt
           git diff --cached --quiet && echo "Nada que publicar." || (git commit -m "Ejecución al ${{ steps.mef.outputs.corte }} (Datos Abiertos MEF)" && (git push || (git pull --rebase origin main && git push)))
+
+  reportegasto:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependencias
+        run: pip install pandas openpyxl xlrd lxml cryptography
+
+      - name: Buscar el archivo subido
+        id: rg
+        run: |
+          F=$(git diff --name-only --diff-filter=AM "${{ github.event.before }}" "${{ github.sha }}" -- entrada/ 2>/dev/null | grep -iE '\.xlsx?$' | tail -1)
+          [ -z "$F" ] && F=$(ls entrada/*.xls entrada/*.XLS entrada/*.xlsx entrada/*.XLSX 2>/dev/null | tail -1)
+          echo "Archivo: ${F:-ninguno}"
+          echo "f=$F" >> "$GITHUB_OUTPUT"
+          # El ReporteGasto sale del SIAF en línea: trae lo ejecutado hasta el momento de la descarga.
+          CORTE=$(TZ=America/Lima date +%Y-%m-%d); if [[ "$CORTE" > "2026-12-31" ]]; then CORTE=2026-12-31; fi
+          echo "corte=$CORTE" >> "$GITHUB_OUTPUT"
+
+      - name: Actualizar y cifrar
+        id: proc
+        if: steps.rg.outputs.f != ''
+        continue-on-error: true
+        env:
+          TABLERO_CLAVE: ${{ secrets.TABLERO_CLAVE }}
+        run: python scripts/actualizar_mef.py --rg "${{ steps.rg.outputs.f }}" --corte "${{ steps.rg.outputs.corte }}"
+
+      - name: Publicar y retirar el archivo subido
+        run: |
+          git config user.name "apoyo03upto"
+          git config user.email "actions@users.noreply.github.com"
+          git rm -q --ignore-unmatch entrada/*.xls entrada/*.XLS entrada/*.xlsx entrada/*.XLSX || true
+          if [ "${{ steps.proc.outcome }}" = "success" ]; then git add datos/datos.bin datos/historial.csv; MSG="Ejecución al ${{ steps.rg.outputs.corte }} (ReporteGasto SIAF)"; else MSG="Retira ReporteGasto no procesado"; fi
+          git diff --cached --quiet && echo "Nada que publicar." || (git commit -m "$MSG" && (git push || (git pull --rebase origin main && git push)))
+
+      - name: Resultado
+        if: steps.proc.outcome != 'success'
+        run: echo "No se actualizó el tablero. Revise el mensaje del paso 'Actualizar y cifrar' (archivo, año o devengado)." && exit 1
