@@ -29,7 +29,7 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
 #rgDlg ol{margin:14px 18px 6px 36px;padding:0;font-size:13.5px;line-height:1.45}#rgDlg li{margin-bottom:8px}
 #rgDlg .rg-nota{margin:0 18px 12px;font-size:12px;color:var(--color-fg-muted)}
 #rgDlg .rg-bt{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 16px}
-#rgDlg .rg-bt a,#rgDlg .rg-bt button{font:inherit;font-size:13px;font-weight:700;padding:8px 12px;border-radius:8px;text-decoration:none;cursor:pointer;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg)}
+#rgDlg .rg-bt a,#rgDlg .rg-bt button,#rgDlg .rg-bt label{font:inherit;font-size:13px;font-weight:700;padding:8px 12px;border-radius:8px;text-decoration:none;cursor:pointer;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg)}
 #rgDlg .rg-bt .pri{background:#CB2F1D;border-color:#CB2F1D;color:#fff}
 #rgDlg .rg-est{margin:0 18px 12px;font-size:12.5px;font-weight:700;min-height:1em}
 
@@ -52,13 +52,15 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
   <div class="rg-top"><h2 id="rgTit">Actualizar con un ReporteGasto</h2><p>Para tener la ejecución del momento, sin esperar al MEF.</p></div>
   <ol>
     <li>Descarga del SIAF el <b>ReporteGasto</b> del Pliego 342 del año que quieras actualizar, como siempre (archivo .xls).</li>
-    <li>Pulsa <b>Ir a subir el archivo</b>. Se abre GitHub en la carpeta <i>entrada</i> (con la cuenta apoyo03upto). Arrastra el archivo y pulsa el botón verde <b>Commit changes</b>.</li>
+    <li>Pulsa <b>Cifrar archivo</b> y elígelo. El tablero lo cifra en tu navegador con la contraseña y descarga una copia <b>.ipdx</b>; el archivo original no sale de tu PC.</li>
+    <li>Pulsa <b>Ir a subir el archivo</b>. Se abre GitHub en la carpeta <i>entrada</i> (con la cuenta apoyo03upto). Arrastra el archivo <b>.ipdx</b> y pulsa el botón verde <b>Commit changes</b>.</li>
     <li>Vuelve aquí y pulsa <b>Comprobar</b>. En 1 o 2 minutos el tablero toma los datos nuevos.</li>
   </ol>
-  <p class="rg-nota">Por el mismo camino se sube la <b>Tabla de maestros</b> (.xlsx): reasigna UO, unidad, tipo, línea y tipo de gasto de cada meta. La actualización automática de las mañanas sigue igual. Si un ReporteGasto trae menos devengado del que ya está publicado, no se aplica.</p>
+  <p class="rg-nota">Por el mismo camino se sube la <b>Tabla de maestros</b> (.xlsx), también cifrada: reasigna UO, unidad, tipo, línea y tipo de gasto de cada meta. <b>No subas el .xls o .xlsx sin cifrar</b>: el repositorio es público y el proceso lo rechaza. La actualización automática de las mañanas sigue igual. Si un ReporteGasto trae menos devengado del que ya está publicado, no se aplica.</p>
   <p class="rg-est" id="rgEst" aria-live="polite"></p>
   <div class="rg-bt">
-    <a class="pri" href="https://github.com/apoyo03upto/tablero-ipd/upload/main/entrada" target="_blank" rel="noopener">Ir a subir el archivo</a>
+    <label class="pri" for="rgFile" style="cursor:pointer">Cifrar archivo</label><input type="file" id="rgFile" accept=".xls,.xlsx,.XLS,.XLSX" hidden>
+    <a href="https://github.com/apoyo03upto/tablero-ipd/upload/main/entrada" target="_blank" rel="noopener">Ir a subir el archivo</a>
     <button type="button" id="rgChk">Comprobar</button>
     <a href="https://github.com/apoyo03upto/tablero-ipd/actions" target="_blank" rel="noopener">Ver avance</a>
     <button type="button" id="rgCerrar">Cerrar</button>
@@ -99,6 +101,21 @@ async function ipdStart(pw,rem){const D=await ipdUnlock(pw);IPD_K=pw;ipdXls(D);
   const ff=x=>{const [y,m,d]=String(x).slice(0,10).split('-');return `${d}/${m}/${y} ${String(x).slice(11,16)}`;};
   document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#subirRG')){est.textContent='';if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');}});
   g('rgCerrar').addEventListener('click',()=>{if(dlg.close)dlg.close();else dlg.removeAttribute('open');});
+  /* Cifra el archivo en el navegador (AES-256-GCM, PBKDF2-SHA256) antes de subirlo: en el repositorio público solo queda el .ipdx */
+  g('rgFile').addEventListener('change',async ev=>{const f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f)return;
+    if(!IPD_K){est.textContent='Ingresa primero la contraseña del tablero.';return;}
+    est.textContent='Cifrando '+f.name+'…';
+    try{const nm=new TextEncoder().encode(f.name),raw=new Uint8Array(await f.arrayBuffer());
+      const plain=new Uint8Array(2+nm.length+raw.length);new DataView(plain.buffer).setUint16(0,nm.length);plain.set(nm,2);plain.set(raw,2+nm.length);
+      const gz=new Uint8Array(await new Response(new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+      const it=310000,salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+      const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(IPD_K),'PBKDF2',false,['deriveKey']);
+      const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt']);
+      const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,gz));
+      const out=new Uint8Array(8+16+12+ct.length);out.set(new TextEncoder().encode('IPDF'),0);new DataView(out.buffer).setUint32(4,it);out.set(salt,8);out.set(iv,24);out.set(ct,36);
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));a.download=f.name.replace(/\.[^.]+$/,'')+'.ipdx';document.body.append(a);a.click();a.remove();
+      est.textContent='Listo: se descargó '+a.download+'. Ahora pulsa «Ir a subir el archivo» y sube ese archivo .ipdx (no el original).';}
+    catch(e){console.error(e);est.textContent='No se pudo cifrar el archivo. Usa un navegador actualizado (Chrome, Edge o Firefox).';}});
   g('rgChk').addEventListener('click',async()=>{const b=g('rgChk');b.disabled=true;est.textContent='Comprobando…';
     try{const D=await ipdUnlock(IPD_K);const prev=(window.IPD_META||{}).act||'';
       const prevD=window.IPD_D||{};if(D.actualizado!==prevD.actualizado||JSON.stringify(Object.keys(D.hist||{}))!==JSON.stringify(Object.keys(prevD.hist||{}))||(D.hist&&prevD.hist&&Object.keys(D.hist).some(k=>(D.hist[k]||{}).actualizado!==(prevD.hist[k]||{}).actualizado))){ipdXls(D);

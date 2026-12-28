@@ -477,16 +477,36 @@ def actualizar_excel(b64, ag, proy, corte_dmy, M, F, siaf=False):
     return base64.b64encode(bio.getvalue()).decode(), len(nuevos)
 
 
+def descifrar_archivo(path, clave, outdir):
+    """Descifra un archivo .ipdx (cifrado en el navegador por el botón ⬆ Actualizar) y devuelve la ruta del original."""
+    b = open(path, 'rb').read()
+    if b[:4] != b'IPDF': sys.exit('El archivo no es un .ipdx del tablero.')
+    it = struct.unpack('>I', b[4:8])[0]; salt, iv = b[8:24], b[24:36]
+    k = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=it).derive(clave.encode())
+    try:
+        d = gzip.decompress(AESGCM(k).decrypt(iv, b[36:], None))
+    except Exception:
+        sys.exit('No se pudo descifrar el .ipdx: se cifró con otra contraseña.')
+    n = struct.unpack('>H', d[:2])[0]; nombre = os.path.basename(d[2:2 + n].decode('utf-8')) or 'archivo.xls'
+    os.makedirs(outdir, exist_ok=True); out = os.path.join(outdir, nombre)
+    open(out, 'wb').write(d[2 + n:]); return out
+
+
 if __name__ == '__main__':
     a = argparse.ArgumentParser()
     a.add_argument('--csv', help='gasto diario de Datos Abiertos MEF'); a.add_argument('--rg', help='ReporteGasto del SIAF (.xls/.xlsx)')
     a.add_argument('--corte', help='AAAA-MM-DD (obligatorio con --csv o --rg)')
     a.add_argument('--maestros', help='Tabla de maestros (.xlsx): reasigna UO, unidad, tipo, línea y tipo de gasto')
     a.add_argument('--detectar', help='imprime "maestros" o "reportegasto" según el tipo de archivo y termina')
+    a.add_argument('--descifrar-archivo', help='descifra un .ipdx subido a entrada/ e imprime la ruta del original')
+    a.add_argument('--salida', default='/tmp/entrada', help='carpeta donde se escribe el archivo descifrado')
     a.add_argument('--bin', default=os.path.join(os.path.dirname(__file__), '..', 'datos', 'datos.bin'))
     a.add_argument('--anio', type=int, help='año del archivo del MEF (con --rg se toma del archivo)')
     a.add_argument('--mef-publicado', default='', help='fecha y hora de publicación del archivo del MEF')
     x = a.parse_args()
+    if x.descifrar_archivo:
+        clave = (os.environ.get('TABLERO_CLAVE') or '').strip() or sys.exit('Falta la variable TABLERO_CLAVE')
+        print(descifrar_archivo(x.descifrar_archivo, clave, x.salida)); sys.exit(0)
     if x.detectar:
         print('maestros' if es_maestros(x.detectar) else 'reportegasto'); sys.exit(0)
     clave = (os.environ.get('TABLERO_CLAVE') or '').strip() or sys.exit('Falta la variable TABLERO_CLAVE')

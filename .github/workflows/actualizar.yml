@@ -89,10 +89,14 @@ jobs:
       - name: Buscar el archivo subido
         id: rg
         run: |
-          F=$(git diff --name-only --diff-filter=AM "${{ github.event.before }}" "${{ github.sha }}" -- entrada/ 2>/dev/null | grep -iE '\.xlsx?$' | tail -1)
-          [ -z "$F" ] && F=$(ls entrada/*.xls entrada/*.XLS entrada/*.xlsx entrada/*.XLSX 2>/dev/null | tail -1)
-          echo "Archivo: ${F:-ninguno}"
+          CAMB=$(git diff --name-only --diff-filter=AM "${{ github.event.before }}" "${{ github.sha }}" -- entrada/ 2>/dev/null || true)
+          F=$(echo "$CAMB" | grep -iE '\.ipdx$' | tail -1)
+          [ -z "$F" ] && F=$(ls entrada/*.ipdx 2>/dev/null | tail -1)
+          # Un .xls/.xlsx sin cifrar no se procesa: el repositorio es público y debe subirse el .ipdx que genera el tablero
+          PLANO=$( (echo "$CAMB"; ls entrada/*.xls entrada/*.XLS entrada/*.xlsx entrada/*.XLSX 2>/dev/null) | grep -iE '\.xlsx?$' | head -1)
+          echo "Archivo cifrado: ${F:-ninguno} · archivo sin cifrar: ${PLANO:-ninguno}"
           echo "f=$F" >> "$GITHUB_OUTPUT"
+          echo "plano=$PLANO" >> "$GITHUB_OUTPUT"
           # El ReporteGasto sale del SIAF en línea: trae lo ejecutado hasta el momento de la descarga.
           # (si el archivo es de un año ya cerrado, el proceso lo publica con corte 31/12 de ese año)
           CORTE=$(TZ=America/Lima date +%Y-%m-%d)
@@ -105,7 +109,7 @@ jobs:
         env:
           TABLERO_CLAVE: ${{ secrets.TABLERO_CLAVE }}
         run: |
-          F="${{ steps.rg.outputs.f }}"
+          F=$(python scripts/actualizar_mef.py --descifrar-archivo "${{ steps.rg.outputs.f }}")
           # el mismo botón sirve para el ReporteGasto y para la Tabla de maestros: se reconoce por sus columnas
           if [ "$(python scripts/actualizar_mef.py --detectar "$F")" = "maestros" ]; then
             python scripts/actualizar_mef.py --maestros "$F"
@@ -119,10 +123,12 @@ jobs:
         run: |
           git config user.name "apoyo03upto"
           git config user.email "actions@users.noreply.github.com"
-          git rm -q --ignore-unmatch entrada/*.xls entrada/*.XLS entrada/*.xlsx entrada/*.XLSX || true
+          git rm -q --ignore-unmatch entrada/*.ipdx entrada/*.xls entrada/*.XLS entrada/*.xlsx entrada/*.XLSX || true
           if [ "${{ steps.proc.outcome }}" = "success" ]; then git add datos/datos.bin datos/historial.csv; MSG="Ejecución al ${{ steps.rg.outputs.corte }} (ReporteGasto SIAF)"; [ "${{ steps.proc.outputs.tipo }}" = "maestros" ] && MSG="Tabla de maestros actualizada"; else MSG="Retira ReporteGasto no procesado"; fi
           git diff --cached --quiet && echo "Nada que publicar." || (git commit -m "$MSG" && (git push || (git pull --rebase origin main && git push)))
 
       - name: Resultado
         if: steps.proc.outcome != 'success'
-        run: echo "No se actualizó el tablero. Revise el mensaje del paso 'Actualizar y cifrar' (tipo de archivo, columnas, año o devengado)." && exit 1
+        run: |
+          if [ -n "${{ steps.rg.outputs.plano }}" ]; then echo "Se subió un archivo sin cifrar (${{ steps.rg.outputs.plano }}): no se procesó y se retiró de la carpeta, pero queda en el historial del repositorio público. Cífrelo con el botón ⬆ Actualizar del tablero y suba el .ipdx. Avise al soporte técnico para depurar el historial."; exit 1; fi
+          echo "No se actualizó el tablero. Revise el mensaje del paso 'Actualizar y cifrar' (tipo de archivo, columnas, año o devengado)." && exit 1
