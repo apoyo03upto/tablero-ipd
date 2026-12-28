@@ -128,7 +128,7 @@ jobs:
           git diff --cached --quiet && echo "Nada que publicar." || (git commit -m "$MSG" && (git push || (git pull --rebase origin main && git push)))
 
       - name: Resultado
-        if: steps.proc.outcome != 'success'
+        if: steps.proc.outcome == 'failure' || steps.rg.outputs.plano != ''
         run: |
           if [ -n "${{ steps.rg.outputs.plano }}" ]; then echo "Se subió un archivo sin cifrar (${{ steps.rg.outputs.plano }}): no se procesó y se retiró de la carpeta, pero queda en el historial del repositorio público. Cífrelo con el botón ⬆ Actualizar del tablero y suba el .ipdx. Avise al soporte técnico para depurar el historial."; exit 1; fi
           echo "No se actualizó el tablero. Revise el mensaje del paso 'Actualizar y cifrar' (tipo de archivo, columnas, año o devengado)." && exit 1
