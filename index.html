@@ -33,6 +33,18 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
 #rgDlg .rg-bt .pri{background:#CB2F1D;border-color:#CB2F1D;color:#fff}
 #rgDlg .rg-est{margin:0 18px 12px;font-size:12.5px;font-weight:700;min-height:1em}
 
+/* === Capacitación: video y tutorial === */
+#capDlg{border:1px solid var(--color-border-line);border-radius:14px;padding:0;max-width:820px;width:calc(100% - 24px);background:var(--color-panel);color:var(--color-fg);box-shadow:0 10px 32px rgba(0,0,0,.2)}
+#capDlg::backdrop{background:rgba(0,0,0,.45)}
+#capDlg .rg-top{background:#CB2F1D;color:#fff;padding:14px 18px}#capDlg .rg-top h2{margin:0;font-size:17px}#capDlg .rg-top p{margin:3px 0 0;font-size:12px;opacity:.9}
+#capDlg video{display:block;width:100%;aspect-ratio:16/9;background:#1E1A17}
+#capDlg .cap-op{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px 18px}
+#capDlg .cap-op a{display:block;text-decoration:none;color:var(--color-fg);border:1px solid var(--color-border-line);border-radius:10px;padding:10px 12px;font-size:13px}
+#capDlg .cap-op a b{display:block;font-size:14px;color:#CB2F1D;margin-bottom:2px}
+#capDlg .cap-bt{display:flex;justify-content:flex-end;padding:0 18px 14px}
+#capDlg .cap-bt button{font:inherit;font-size:13px;font-weight:700;padding:8px 12px;border-radius:8px;cursor:pointer;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg)}
+@media(max-width:600px){#capDlg .cap-op{grid-template-columns:1fr}}
+
 /* === Área de datos estilo hoja de cálculo: fondo blanco y cuadrícula gris (los encabezados no cambian) === */
 .ipd table td{background:#fff!important;color:#1f1f1f;border:1px solid #d9d9d9!important;font-variant-numeric:tabular-nums}
 .ipd table tbody tr:hover td{background:#f5f8ff!important}
@@ -48,6 +60,15 @@ html,body{margin:0;background:var(--bg);color:var(--color-fg);font-family:var(--
 <form class="lg-form" id="lgForm" autocomplete="off"><label for="lgPw">Contraseña</label><input type="password" id="lgPw" required autofocus>
 <label class="lg-rem"><input type="checkbox" id="lgRem"> Recordar en esta pestaña</label>
 <button id="lgBtn" type="submit">Ingresar</button><div class="lg-msg" id="lgMsg" role="alert"></div></form></div></div>
+<dialog id="capDlg" aria-labelledby="capTit">
+  <div class="rg-top"><h2 id="capTit">Capacitación del tablero</h2><p>Video de 5 minutos y práctica guiada: usar, actualizar y mantener.</p></div>
+  <video id="capVid" controls preload="none" poster="capacitacion/portada_video.jpg" src="capacitacion/video.mp4"></video>
+  <div class="cap-op">
+    <a href="capacitacion/" target="_blank" rel="noopener"><b>Tutorial interactivo →</b>Practica con clics sobre capturas reales: tres recorridos y un cuestionario.</a>
+    <a href="capacitacion/video.mp4" target="_blank" rel="noopener"><b>Abrir el video aparte →</b>En otra pestaña, para verlo en pantalla completa o descargarlo.</a>
+  </div>
+  <div class="cap-bt"><button type="button" id="capCerrar">Cerrar</button></div>
+</dialog>
 <dialog id="rgDlg" aria-labelledby="rgTit">
   <div class="rg-top"><h2 id="rgTit">Actualizar con un ReporteGasto</h2><p>Para tener la ejecución del momento, sin esperar al MEF.</p></div>
   <ol>
@@ -96,6 +117,12 @@ async function ipdStart(pw,rem){const D=await ipdUnlock(pw);IPD_K=pw;ipdXls(D);
   document.getElementById('login').hidden=true;document.getElementById('dash-root').hidden=false;
   const o=document.createElement('button');o.className='lg-out';o.textContent='Cerrar sesión';o.onclick=()=>{try{sessionStorage.removeItem('ipd-k');}catch(e){}location.reload();};document.body.append(o);
   dash._load(D);}
+/* Botón Capacitación: video y enlace al tutorial */
+(function(){const d=document.getElementById('capDlg'),v=document.getElementById('capVid');
+  document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#capBtn')){if(d.showModal)d.showModal();else d.setAttribute('open','');}});
+  const cerrar=()=>{try{v.pause();}catch(e){}if(d.close)d.close();else d.removeAttribute('open');};
+  document.getElementById('capCerrar').addEventListener('click',cerrar);d.addEventListener('close',()=>{try{v.pause();}catch(e){}});
+})();
 /* Botón ⬆ Actualizar: guía para subir un ReporteGasto y comprobación de los datos nuevos */
 (function(){const g=id=>document.getElementById(id),dlg=g('rgDlg'),est=g('rgEst');
   const ff=x=>{const [y,m,d]=String(x).slice(0,10).split('-');return `${d}/${m}/${y} ${String(x).slice(11,16)}`;};
@@ -464,6 +491,7 @@ document.getElementById('lgForm').addEventListener('submit',async ev=>{ev.preven
   <div class="ipd-top" id="cabecera">
     <div class="row">
       <h1>Presupuesto IPD<small id="corte" data-source="proy">Actualizado: —</small></h1>
+      <button id="capBtn" class="ipd-anio ipd-xls" title="Video y tutorial interactivo del tablero">Capacitación</button>
       <button id="subirRG" class="ipd-anio ipd-xls" title="Actualizar ahora con un ReporteGasto del SIAF">⬆ Actualizar</button>
       <button id="xlsMens" class="ipd-anio ipd-xls" title="Descargar el Excel mensualizado del año que se ve (detalle por registro)">⬇ Excel</button>
       <select id="vistaSel" class="ipd-anio ipd-vista" aria-label="Vista"><option value="ejec">Vista ejecutiva</option><option value="oper">Vista operativa</option><option value="org">Vista órganos</option></select>
