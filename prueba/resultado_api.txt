@@ -1,17 +1,23 @@
 ERROR resource_show {'id': '615644aa-ef73-4358-b4e0-0c20931632f3'} <HTTPError 404: 'Not Found'>
 datastore_search {"resource_id": "615644aa-ef73-4358-b4e0-0c20931632f3", "limit": 1} -> 500 bytes en 0.6s
+respuesta: {
+   "help" : "https://api.datosabiertos.mef.gob.pe/?/DatosAbiertos/v1/datastore_search",
+   "sucess" : "true",
+   "records" : null,
+   "result" : {
+      "include_total" : "0",
+      "total_estimation_threshold" : "null",
+      "records_format" : "objects",
+      "resource_id" : "615644aa-ef73-4358-b4e0-0c20931632f3",
+      "limit" : "1"
+   },
+   "next" : "https://api.datosabiertos.mef.gob.pe/DatosAbiertos/v1/datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&offset=1&limit=1"
+}
+
 total registros: None
 EXCEPCION Traceback (most recent call last):
-  File "/home/runner/work/tablero-ipd/tablero-ipd/prueba/probar_api.py", line 26, in <module>
+  File "/home/runner/work/tablero-ipd/tablero-ipd/prueba/probar_api.py", line 27, in <module>
     res = j['result']; log('total registros:', res.get('total')); log('campos:', [f['id'] + ':' + f.get('type', '') for f in res['fields']])
                                                                                                                              ~~~^^^^^^^^^^
 KeyError: 'fields'
 
-CSV Last-Modified: Tue, 29 Dec 2026 13:42:49 GMT
-CSV filas IPD: 10229
-CSV MONTO_PIA 354452392.0
-CSV MONTO_PIM 1155148048.0
-CSV MONTO_CERTIFICADO 1051244385.24
-CSV MONTO_COMPROMETIDO_ANUAL 1049328871.63
-CSV MONTO_DEVENGADO 1031807795.44
-CSV MES_EJE {'0': 1957, '1': 410, '10': 775, '11': 910, '12': 958, '2': 651, '3': 635, '4': 488, '5': 728, '6': 610, '7': 779, '8': 710, '9': 618}
