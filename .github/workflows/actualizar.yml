@@ -6,7 +6,12 @@ on:
     # Revisión cada hora de 6 a. m. a 3 p. m. (hora de Lima). Si el MEF no publicó nada nuevo, la corrida
     # termina en segundos (solo consulta la fecha del archivo); descarga una sola vez por publicación.
     - cron: '13 11-20 * * *'
-  workflow_dispatch:         # botón "Run workflow" en la pestaña Actions
+  workflow_dispatch:         # botón "Run workflow" en la pestaña Actions, o disparo externo (cron-job.org)
+    inputs:
+      forzar:
+        description: 'Procesar el archivo del MEF aunque no haya cambiado'
+        type: boolean
+        default: true
   push:                      # al subir un ReporteGasto a la carpeta entrada/ (botón ⬆ Actualizar del tablero)
     paths: ['entrada/**']
 
@@ -50,7 +55,7 @@ jobs:
             LM=$(echo "$CAB" | grep -i '^last-modified:' | tail -1 | cut -d' ' -f2- | tr -d '\r')
             echo "$Y: última modificación del archivo MEF: ${LM:-desconocida}"
             PREV=$(cat "$REG" 2>/dev/null || echo "")
-            if [ -n "$LM" ] && [ "$LM" = "$PREV" ] && [ "${{ github.event_name }}" = "schedule" ]; then echo "$Y: sin cambios."; continue; fi
+            if [ -n "$LM" ] && [ "$LM" = "$PREV" ] && [ "${{ github.event_name == 'schedule' || inputs.forzar == false }}" = "true" ]; then echo "$Y: sin cambios."; continue; fi
             # El archivo del MEF trae lo ejecutado hasta las 23:59 del día anterior a su publicación.
             if [ -n "$LM" ]; then CORTE=$(TZ=America/Lima date -d "$(TZ=America/Lima date -d "$LM" +%Y-%m-%d) -1 day" +%Y-%m-%d)
             else CORTE=$(TZ=America/Lima date -d "yesterday" +%Y-%m-%d); fi
