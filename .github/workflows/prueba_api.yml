@@ -1,0 +1,29 @@
+name: Prueba del API MEF
+on:
+  push:
+    branches: [prueba-api]
+    paths: ['prueba/**', '.github/workflows/prueba_api.yml']
+permissions:
+  contents: write
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pandas
+      - name: Consultar el API
+        run: python prueba/probar_api.py
+      - name: Comparar con el CSV completo
+        run: |
+          URL="https://fs.datosabiertos.mef.gob.pe/datastorefiles/2026-Gasto-Diario.csv"
+          curl -sIL "$URL" | grep -i last-modified | tail -1 | sed 's/^/CSV /' >> prueba/resultado_api.txt
+          curl -L --fail --retry 3 -o /tmp/g.csv "$URL"
+          python prueba/comparar_csv.py /tmp/g.csv
+      - name: Guardar resultado
+        if: always()
+        run: |
+          git config user.name "apoyo03upto"; git config user.email "actions@users.noreply.github.com"
+          git add prueba/resultado_api.txt && git commit -m "Resultado de la prueba del API [skip ci]" && git push || true
