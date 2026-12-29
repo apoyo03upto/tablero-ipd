@@ -15,6 +15,7 @@ def get(action, **p):
     except Exception as e:
         log('ERROR', action, p, repr(e)[:400]); return None, None
     log(f'{action} {json.dumps(p)[:200]} -> {len(body)} bytes en {time.time()-t:.1f}s')
+    log('respuesta:', body[:700].decode('utf-8','replace'))
     try: return json.loads(body), hdr
     except Exception: log('No es JSON:', body[:300]); return None, hdr
 import traceback

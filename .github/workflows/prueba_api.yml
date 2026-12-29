@@ -17,7 +17,7 @@ jobs:
       - name: Consultar el API
         run: python prueba/probar_api.py
       - name: Comparar con el CSV completo
-        if: always()
+        if: false
         run: |
           URL="https://fs.datosabiertos.mef.gob.pe/datastorefiles/2026-Gasto-Diario.csv"
           curl -sIL "$URL" | grep -i last-modified | tail -1 | sed 's/^/CSV /' >> prueba/resultado_api.txt
