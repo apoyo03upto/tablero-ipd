@@ -1,23 +1,99 @@
-ERROR resource_show {'id': '615644aa-ef73-4358-b4e0-0c20931632f3'} <HTTPError 404: 'Not Found'>
-datastore_search {"resource_id": "615644aa-ef73-4358-b4e0-0c20931632f3", "limit": 1} -> 500 bytes en 0.6s
-respuesta: {
-   "help" : "https://api.datosabiertos.mef.gob.pe/?/DatosAbiertos/v1/datastore_search",
-   "sucess" : "true",
+## datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&limit=5
+500 bytes, 1.0s
+{
    "records" : null,
    "result" : {
+      "resource_id" : "615644aa-ef73-4358-b4e0-0c20931632f3",
+      "include_total" : "0",
+      "total_estimation_threshold" : "null",
+      "limit" : "5",
+      "records_format" : "objects"
+   },
+   "next" : "https://api.datosabiertos.mef.gob.pe/DatosAbiertos/v1/datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&offset=5&limit=5",
+   "help" : "https://api.datosabiertos.mef.gob.pe/?/DatosAbiertos/v1/datastore_search",
+   "sucess" : "true"
+}
+
+
+## datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&limit=5&q=jones
+508 bytes, 0.7s
+{
+   "next" : "https://api.datosabiertos.mef.gob.pe/DatosAbiertos/v1/datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&q=jones&offset=5&limit=5",
+   "sucess" : "true",
+   "result" : {
+      "resource_id" : "615644aa-ef73-4358-b4e0-0c20931632f3",
       "include_total" : "0",
       "total_estimation_threshold" : "null",
       "records_format" : "objects",
-      "resource_id" : "615644aa-ef73-4358-b4e0-0c20931632f3",
-      "limit" : "1"
+      "limit" : "5"
    },
-   "next" : "https://api.datosabiertos.mef.gob.pe/DatosAbiertos/v1/datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&offset=1&limit=1"
+   "records" : null,
+   "help" : "https://api.datosabiertos.mef.gob.pe/?/DatosAbiertos/v1/datastore_search"
 }
 
-total registros: None
-EXCEPCION Traceback (most recent call last):
-  File "/home/runner/work/tablero-ipd/tablero-ipd/prueba/probar_api.py", line 27, in <module>
-    res = j['result']; log('total registros:', res.get('total')); log('campos:', [f['id'] + ':' + f.get('type', '') for f in res['fields']])
-                                                                                                                             ~~~^^^^^^^^^^
-KeyError: 'fields'
 
+## datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&limit=2&q=342
+506 bytes, 0.6s
+{
+   "result" : {
+      "records_format" : "objects",
+      "resource_id" : "615644aa-ef73-4358-b4e0-0c20931632f3",
+      "total_estimation_threshold" : "null",
+      "limit" : "2",
+      "include_total" : "0"
+   },
+   "next" : "https://api.datosabiertos.mef.gob.pe/DatosAbiertos/v1/datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&q=342&offset=2&limit=2",
+   "sucess" : "true",
+   "records" : null,
+   "help" : "https://api.datosabiertos.mef.gob.pe/?/DatosAbiertos/v1/datastore_search"
+}
+
+
+## datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&limit=2&filters=%7B%22PLIEGO%22%3A%22342%22%7D
+529 bytes, 0.6s
+{
+   "sucess" : "true",
+   "records" : null,
+   "next" : "https://api.datosabiertos.mef.gob.pe/DatosAbiertos/v1/datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&filters={\"PLIEGO\":\"342\"}&offset=2&limit=2",
+   "result" : {
+      "resource_id" : "615644aa-ef73-4358-b4e0-0c20931632f3",
+      "records_format" : "objects",
+      "limit" : "2",
+      "include_total" : "0",
+      "total_estimation_threshold" : "null"
+   },
+   "help" : "https://api.datosabiertos.mef.gob.pe/?/DatosAbiertos/v1/datastore_search"
+}
+
+
+## datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&limit=2&offset=0&include_total=true
+500 bytes, 0.5s
+{
+   "result" : {
+      "include_total" : "0",
+      "limit" : "2",
+      "resource_id" : "615644aa-ef73-4358-b4e0-0c20931632f3",
+      "records_format" : "objects",
+      "total_estimation_threshold" : "null"
+   },
+   "next" : "https://api.datosabiertos.mef.gob.pe/DatosAbiertos/v1/datastore_search?resource_id=615644aa-ef73-4358-b4e0-0c20931632f3&offset=2&limit=2",
+   "sucess" : "true",
+   "records" : null,
+   "help" : "https://api.datosabiertos.mef.gob.pe/?/DatosAbiertos/v1/datastore_search"
+}
+
+
+## datastore_search_sql?sql=SELECT%20%2A%20FROM%20%22615644aa-ef73-4358-b4e0-0c20931632f3%22%20LIMIT%202
+ERROR <HTTPError 404: 'Not Found'>
+
+## package_search?q=gasto&rows=3
+ERROR <HTTPError 404: 'Not Found'>
+
+## package_list
+ERROR <HTTPError 404: 'Not Found'>
+
+## resource_search?query=name:Gasto
+ERROR <HTTPError 404: 'Not Found'>
+
+## package_show?id=gasto-presupuestal-ejecucion-diaria
+ERROR <HTTPError 404: 'Not Found'>
