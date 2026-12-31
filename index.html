@@ -749,8 +749,14 @@ const shortL=(k,v)=>selOf(v).map(x=>short(k,x)).join(' + ');
 const short=(k,v)=>k==='tipo_ej'?v.replace(/^GG:\s*/,''):k==='gen'?v.replace('Personal y obligaciones sociales','Personal y oblig. sociales').replace('Donaciones y transferencias','Donac. y transferencias'):k==='rubro'?v.replace('Recursos Directamente Recaudados','Rec. Directamente Recaudados'):v;
 
 /* La ejecución programada no puede superar el PIM: se recorta lo que falta programar (nunca lo ya devengado). */
-function topeProg(r){['pg10','pg11','pg12','pgm10','dcur','dev_fecha','pim'].forEach(k=>r[k]=Number(r[k])||0);if(Array.isArray(r.pgv))return r;
-  const es=r.dev_fecha-r.dcur,cap=Math.max(r.dcur,r.pim-es),t=r.pg10+r.pg11+r.pg12;
+function topeProg(r){['pg10','pg11','pg12','pgm10','dcur','dev_fecha','pim','p10','p11','p12'].forEach(k=>r[k]=Number(r[k])||0);
+  const es=r.dev_fecha-r.dcur,cap=Math.max(r.dcur,r.pim-es);
+  /* Ninguna proyección (programada o estimada) ni lo programado del mes supera lo que queda del PIM. */
+  r.pgm10=Math.min(r.pgm10,cap);
+  ['cons','base','opt'].forEach(e=>{const v=Number(r['ivt_'+e])||0;if(v>cap+0.5){r['ivt_'+e]=cap;r['anual_'+e]=es+cap;r['saldo_'+e]=r.pim-r['anual_'+e];}});
+  if(Array.isArray(r.pgv))return r;
+  const tb=r.p10+r.p11+r.p12;if(tb>cap+0.5){const a=Math.max(r.dcur,Math.min(r.p10,cap)),rest=cap-a,w=r.p11+r.p12;r.p10=a;r.p11=w>0?rest*r.p11/w:0;r.p12=w>0?rest*r.p12/w:0;}
+  const t=r.pg10+r.pg11+r.pg12;
   if(t>cap+0.5){const a=Math.max(r.dcur,Math.min(r.pg10,cap)),rest=cap-a,w=r.pg11+r.pg12;r.pg10=a;r.pg11=w>0?rest*r.pg11/w:0;r.pg12=w>0?rest*r.pg12/w:0;
     r.ivt_prog=cap;r.anual_prog=es+cap;r.saldo_prog=r.pim-r.anual_prog;}return r;}
 function q4(r,e){if(Array.isArray(r.pe)){const b=r.pe,sb=r.ivt_base;if(e==='base')return b;if(e==='prog')return r.pgv||b;const t=r['ivt_'+e];if(!(t>0))return b.map(()=>0);if(!(sb>0))return b.map((v,i)=>i?0:t);
@@ -1033,7 +1039,9 @@ function ring(svg,p){const g=d3.select(svg);g.selectAll('*').remove();const sc=s
   g.append('text').attr('x',60).attr('y',79).attr('text-anchor','middle').attr('font-size',9).attr('fill','var(--color-fg-muted)').text('devengado / PIM');}
 function kpis(box,items){box.replaceChildren();box.classList.add('ej-k');items.forEach(([l,v,s,cls])=>{const d=el('div','ek'+(cls?' '+cls:''));d.append(el('em',null,l));const b=el('b');if(v instanceof Node)b.append(v);else b.textContent=v;d.append(b);if(s){const x=el('span');if(s instanceof Node)x.append(s);else x.textContent=s;d.append(x);}box.append(d);});}
 function gapTxt(p){const sc=stdCorte();if(!isFinite(sc))return '';const g=(p-sc)*100;const s=el('b',null,`${g>=0?'+':'−'}${Math.abs(g).toFixed(1)} pp`);s.style.color=SEMCOL[semC(p)];return s;}
-function progRaw(r){if(Array.isArray(r.pgv)){const pc=r.pgm10||0,pn=r.pgv.slice(1).reduce((a,b)=>a+b,0);return{pc,pn,an:r.dev_fecha-r.dcur+Math.max(pc,r.dcur)+pn};}const pc=r.prog?(r.pgm10||0):0,pn=r.prog?(r.pg11||0):0;const closed=r.dev_fecha-r.dcur;const an=closed+Math.max(pc,r.dcur)+pn;return{pc,pn,an};}
+function progRaw(r){const closed=r.dev_fecha-r.dcur,cap=Math.max(r.dcur,r.pim-closed);let pc,pn;
+  if(Array.isArray(r.pgv)){pc=r.pgm10||0;pn=r.pgv.slice(1).reduce((a,b)=>a+b,0);}else{pc=r.prog?(r.pgm10||0):0;pn=r.prog&&CI()<12?(r.pg11||0):0;}
+  pc=Math.min(pc,cap);const m=Math.max(pc,r.dcur);pn=Math.max(0,Math.min(pn,cap-m));return{pc,pn,an:closed+m+pn};}
 function miniTable(box,H,rows,opts={}){box.replaceChildren();const w=el('div','ipd-tbl dt');const tb=el('table');const th=el('thead');const hr=el('tr');H.forEach((h,i)=>hr.append(el('th',i?'n':null,h)));th.append(hr);tb.append(th);const body=el('tbody');
   rows.forEach(r=>{const tr=el('tr',r.cls||'g');r.cells.forEach((c,i)=>{const td=el('td',i?'n':'nm');if(c instanceof Node)td.append(c);else td.textContent=c;tr.append(td);});if(r.click){tr.style.cursor='pointer';tr.addEventListener('click',r.click);}if(r.title)tr.title=r.title;body.append(tr);});
   tb.append(body);w.append(tb);box.append(w);if(!isPC()&&opts.note!==false)box.append(el('div','ipd-note','S/ millones'));}

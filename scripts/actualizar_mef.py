@@ -232,15 +232,19 @@ def actualizar_registros(proy, ag, corte, M):
                  comp_mes=R(x.MONTO_COMPROMETIDO), dcur=R(dcur), dev_fecha=R(es + dcur), corte=corte, mes_corte=M)
         for m in range(1, M): r[f'd{m:02d}'] = R(devs[m - 1])
         seg = segmento(devs, M, float(x.MONTO_CERTIFICADO)); r['seg'] = SEGN[seg]
-        p = max(float(r.get('p10') or 0), dcur); r.update(p10=R(p), p11=0.0, p12=0.0)
+        # tope: ni la estimación ni lo programado del mes superan lo que queda del PIM (nunca menos que lo ya devengado)
+        cap = max(dcur, pim - es)
+        p = max(dcur, min(float(r.get('p10') or 0), cap)); r.update(p10=R(p), p11=0.0, p12=0.0)
+        r['pgm10'] = R(min(float(r.get('pgm10') or 0), cap))
         anual = R(es + p)
         for e in ('cons', 'base', 'opt'): r['ivt_' + e] = R(p); r['anual_' + e] = anual; r['saldo_' + e] = R(pim - anual)
         r['pg10'] = R(max(float(r.get('pgm10') or 0), dcur))
         # tope: lo programado no supera el PIM (se recorta lo pendiente, nunca lo ya devengado)
-        cap = max(dcur, pim - es); g11, g12 = float(r.get('pg11') or 0), float(r.get('pg12') or 0)
+        g11, g12 = (float(r.get('pg11') or 0), float(r.get('pg12') or 0)) if M < 12 else (0.0, 0.0)
         if r['pg10'] + g11 + g12 > cap + 0.5:
             r['pg10'] = R(max(dcur, min(r['pg10'], cap))); rest = cap - r['pg10']; w = g11 + g12
             r['pg11'], r['pg12'] = (R(rest * g11 / w), R(rest * g12 / w)) if w > 0 else (0.0, 0.0)
+        if M == 12: r['pg11'] = r['pg12'] = 0.0
         r['ivt_prog'] = R(r['pg10'] + float(r.get('pg11') or 0) + float(r.get('pg12') or 0))
         r['anual_prog'] = R(es + r['ivt_prog']); r['saldo_prog'] = R(pim - r['anual_prog']); r['saldo_fecha'] = R(pim - es - dcur)
         al = []
@@ -366,7 +370,7 @@ def construir_anio(ag, prev, p27, base, anio, corte, M):
                  fin_n=str(x.META_NOMBRE).strip(), cat=CAT.get(int(x.PROGRAMA_PPTO), 'Sin categoría'),
                  pia=R(x.MONTO_PIA), pim=R(pim), cert=R(x.MONTO_CERTIFICADO), comp=R(x.MONTO_COMPROMETIDO_ANUAL), comp_mes=R(x.MONTO_COMPROMETIDO),
                  dcur=R(dcur), dev_fecha=R(es + dcur), saldo_fecha=R(pim - es - dcur), seg=SEGN[seg],
-                 prog=1, prog_src=src, pgm10=R(pgm), pg10=R(pgv[0]), pg11=R(pgv[1]) if len(pgv) > 1 else 0.0, pg12=R(pgv[2]) if len(pgv) > 2 else 0.0,
+                 prog=1, prog_src=src, pgm10=R(min(pgm, cap)), pg10=R(pgv[0]), pg11=R(pgv[1]) if len(pgv) > 1 else 0.0, pg12=R(pgv[2]) if len(pgv) > 2 else 0.0,
                  pgv=[R(v) for v in pgv], pe=[R(v) for v in pe], p10=R(pe[0]), p11=R(pe[1]) if len(pe) > 1 else 0.0, p12=R(pe[2]) if len(pe) > 2 else 0.0,
                  ivt_prog=R(sum(pgv)), ivt_base=R(ib), ivt_cons=R(ic), ivt_opt=R(io_), clase='Año en curso', senales='',
                  c_rec=0.0, c_b1=0.0, c_b2=0.0, c_b3=0.0, c_b3n=0.0, h60=0.0, hsc=0.0, hproy=0.0)
